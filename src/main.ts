@@ -3,7 +3,8 @@ import { nuevaPartida, nuevaVida, actualizar, stats, st, fijarForma, zona, ZONA,
 import { saltar, especie, miles } from './sim/evolucion'
 import { FORMAS } from './sim/cuerpo'
 import { Vista } from './vista/vista3d'
-import { encender, ambiente, sonar } from './vista/sonido'
+import { encender, ambiente, sonar, musicaInicio, peligro } from './vista/sonido'
+import { puedeEngullir } from './sim/mundo'
 
 const $ = (id: string) => document.getElementById(id)!
 const hot = (window as any).claude?.hot
@@ -73,7 +74,8 @@ function hud() {
   $('gen').textContent = `Capítulo ${p.gen} de ${B.generaciones + B.etapasCuerpo} · hace ${miles(p.hace)} millones de años`
   const mias = v.cels.filter(c => c.lin === 0).length
   $('linaje').textContent = `Tu linaje: ${mias} ${p.cuerpo ? (mias === 1 ? 'cuerpo' : 'cuerpos') : mias === 1 ? 'célula' : 'células'}${v.yo.pegadas ? ` · ${v.yo.pegadas + 1} pegadas a ti` : ''}`
-  $('reto').textContent = p.reto
+  const m = v.meta
+  $('reto').innerHTML = m ? `${m.hecho ? '✔ ' : ''}${m.txt} <span class="barra"><i style="width:${Math.min(100, 100 * m.prog / m.n)}%"></i></span> ${Math.min(m.prog, m.n)}/${m.n}` : p.reto
   const caz = p.lin.filter((L, k) => !L.extinta && v.cels.some(c => c.lin === k && st(c).engulle))
   $('rol').textContent = caz.length ? `Ya hay cazadoras: ${caz.map(L => L.plural).join(', ')}` : 'Todo es calma: nadie se come a nadie'
   $('zona').textContent = (v.yo.z < B.mundo.zonas.orilla ? '¡EN LA ARENA!' : ZONA[zona(v.yo.z)]) + (enFrio(v.yo.z) ? ' · AGUA HELADA' : '') + (p.acidos.some(a => Math.hypot(a.x - v.yo.x, a.z - v.yo.z) < a.r) ? ' · ÁCIDO' : '') + (v.yo.virus && v.yo.virus > 0 ? ' · VIRUS' : '') + (v.dia < 0.3 ? ' · NOCHE' : '') + (p.oxidado && v.yo.z < B.mundo.zonas.barro && v.yo.g.respira < 0.5 ? ' · OXÍGENO' : '')
@@ -133,7 +135,8 @@ function iniciar(d: any) {
       actualizar(p, v, dt, { x: mx, z: mz, sprint: teclas.has('ShiftLeft') || teclas.has('ShiftRight') || raton.rapido || Math.hypot(joy.x, joy.z) > 0.95, comer, dividir })
       comer = dividir = false
       for (const s of v.ruido) sonar(s)
-      ambiente(Math.min(1, Math.max(0, -fondoY(v.yo.z) / 18)))
+      ambiente(Math.min(1, Math.max(0, -fondoY(v.yo.z) / 18))); musicaInicio()
+      if (cuadro % 15 === 0) peligro(v.cels.some(c => c.vivo && c.lin !== 0 && Math.hypot(c.x - v.yo.x, c.z - v.yo.z) < 6 && puedeEngullir(p, c, v.yo)))
       if (v.fin) mostrarSalto()
       if (++cuadro % 6 === 0) hud()
       vista.dibujar(p, v)

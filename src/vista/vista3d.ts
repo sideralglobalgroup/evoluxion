@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import B from '../datos/balance.json'
 import { forma3d, nCel, tipos, type Forma } from '../sim/cuerpo'
-import { rad, st, esCuerpo, formaDeLin, radio, fondoY, parejaDe, type Partida, type Vida, type Cel } from '../sim/mundo'
+import { puedeEngullir, rad, st, esCuerpo, formaDeLin, radio, fondoY, parejaDe, type Partida, type Vida, type Cel } from '../sim/mundo'
 
 const AGUA = 0x0d4a6e, VERDE = new THREE.Color(0x3cbf4a), OSCURO = new THREE.Color(0x3a2410), VIRUS = new THREE.Color(0xb040ff)
 const lam = (c: number, o: object = {}) => new THREE.MeshLambertMaterial({ color: c, ...o })
@@ -31,6 +31,9 @@ export class Vista {
   }
   nutLejos = new THREE.InstancedMesh(this.geo.nut, new THREE.MeshBasicMaterial({ color: 0xfff0a0 }), 700)
   nutSentidos = new THREE.InstancedMesh(this.geo.nut, new THREE.MeshBasicMaterial({ color: 0xffe060, fog: false }), 700)
+  // aros de amenaza: rojo = te puede tragar, azul = la puedes tragar tú (cambia mientras creces)
+  aroRojo = new THREE.InstancedMesh(new THREE.RingGeometry(1, 1.12, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff4040, fog: false, transparent: true, opacity: 0.75, depthTest: false }), 200)
+  aroAzul = new THREE.InstancedMesh(new THREE.RingGeometry(1, 1.12, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x50b8ff, fog: false, transparent: true, opacity: 0.75, depthTest: false }), 200)
   anillo = new THREE.Mesh(new THREE.RingGeometry(1, 1.15, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, depthTest: false, transparent: true, opacity: 0.9 }))
   pareja = new THREE.Mesh(new THREE.RingGeometry(1, 1.12, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff7ad0, fog: false, depthTest: false, transparent: true, opacity: 0.9 }))
   zoom = 1
@@ -51,7 +54,7 @@ export class Vista {
     const sol = new THREE.DirectionalLight(0xffffff, 1.1); sol.position.set(10, 30, -20); this.esc.add(sol)
     this.anillo.renderOrder = 999
     this.pareja.renderOrder = 998
-    this.esc.add(this.fijo, this.nutLejos, this.nutSentidos, this.anillo, this.pareja)
+    this.esc.add(this.fijo, this.nutLejos, this.nutSentidos, this.anillo, this.pareja, this.aroRojo, this.aroAzul); this.aroRojo.renderOrder = this.aroAzul.renderOrder = 998
     new ResizeObserver(() => { const w = el.clientWidth, h = el.clientHeight; this.r.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix() }).observe(el)
   }
 
@@ -169,11 +172,17 @@ export class Vista {
     // nutrientes: los que sientes con tus sensores químicos brillan aunque estén lejos
     let a = 0, b = 0
     for (const n of v.nut) {
-      this.mt.makeTranslation(n.x, fondoY(n.z) + 0.1 + Math.sin(t + n.x) * 0.1, n.z)
+      const k = Math.cbrt(n.m ?? 1) * (n.m ? 1 + 0.08 * Math.sin(t * 3 + n.x) : 1); this.mt.makeScale(k, k, k).setPosition(n.x, fondoY(n.z) + 0.1 * k + Math.sin(t + n.x) * 0.1, n.z)
       if (yo.g.quimio >= 0.1 && Math.hypot(n.x - yo.x, n.z - yo.z) < sy.quimio) { if (b < 700) this.nutSentidos.setMatrixAt(b++, this.mt) }
       else if (a < 700) this.nutLejos.setMatrixAt(a++, this.mt)
     }
     this.nutLejos.count = a; this.nutSentidos.count = b
+    let ra = 0, az = 0
+    for (const c of v.cels) { if (c.yo || c.lin === 0 || !c.vivo || Math.hypot(c.x - yo.x, c.z - yo.z) > 14) continue
+      const roja = puedeEngullir(p, c, yo), azul = !roja && puedeEngullir(p, yo, c); if (!roja && !azul) continue
+      const s = rad(c) * (esCuerpo(c) ? 1.2 : 1.5) + 0.25; this.mt.makeScale(s, 1, s).setPosition(c.x, fondoY(c.z) - 0.25, c.z)
+      if (roja && ra < 200) this.aroRojo.setMatrixAt(ra++, this.mt); else if (azul && az < 200) this.aroAzul.setMatrixAt(az++, this.mt) }
+    this.aroRojo.count = ra; this.aroAzul.count = az; this.aroRojo.instanceMatrix.needsUpdate = this.aroAzul.instanceMatrix.needsUpdate = true
     this.nutLejos.instanceMatrix.needsUpdate = this.nutSentidos.instanceMatrix.needsUpdate = true
     const ry = rad(yo); this.anillo.position.set(yo.x, fondoY(yo.z) - 0.3, yo.z); this.anillo.scale.setScalar(esCuerpo(yo) ? ry * 1.15 : ry * 1.8 + 0.4)
     // una hermana que estás tocando: si te divides ahora, se mezclan

@@ -1,7 +1,7 @@
 {
  "generaciones": 6,
  "vida": {
-  "segundos": 210,
+  "segundos": 300,
   "energiaInicial": 0.6,
   "multSprint": 2.5,
   "gestacion": 5

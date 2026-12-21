@@ -14,6 +14,23 @@ export function encender() {
   src.connect(filtro).connect(fondo).connect(ctx.destination); src.start()
 }
 
+// Música de fondo: un acorde suave que respira y cambia lento; con peligro cerca se pone tenso.
+let notas: OscillatorNode[] = [], musica: GainNode, acorde = 0
+const ACORDES = [[220, 277, 330, 415], [196, 247, 294, 370], [175, 220, 262, 330], [165, 208, 247, 311]]
+export function musicaInicio() {
+  if (!ctx || notas.length) return
+  musica = ctx.createGain(); musica.gain.value = 0.018
+  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900; f.connect(musica).connect(ctx.destination)
+  notas = ACORDES[0].map(fr => { const o = ctx!.createOscillator(); o.type = 'triangle'; o.frequency.value = fr; o.connect(f); o.start(); return o })
+  setInterval(() => { if (!ctx) return; acorde = (acorde + 1) % ACORDES.length; ACORDES[acorde].forEach((fr, i) => notas[i].frequency.setTargetAtTime(fr * (tension ? 1.06 : 1), ctx!.currentTime, 2.5)) }, 9000)
+}
+let tension = false
+export function peligro(si: boolean) {
+  if (!ctx || !notas.length || si === tension) return; tension = si
+  notas[3].frequency.setTargetAtTime(ACORDES[acorde][3] * (si ? 1.06 : 1), ctx.currentTime, 0.4)
+  musica.gain.setTargetAtTime(si ? 0.03 : 0.018, ctx.currentTime, 0.5)
+}
+
 // hondo: 0 en la orilla, 1 en lo más profundo
 export function ambiente(hondo: number) {
   if (!ctx) return
@@ -41,6 +58,7 @@ export function sonar(que: string) {
     case 'temblor': tono(50, 35, 1.5, 0.25, 'sawtooth'); break
     case 'explosion': tono(120, 30, 1.2, 0.35, 'square'); break
     case 'ola': tono(200, 80, 1.4, 0.1, 'triangle'); break
+    case 'logro': [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tono(f, f, 0.5, 0.06, 'triangle'), i * 110)); break
     case 'muerte': tono(500, 120, 0.8, 0.1); break
   }
 }

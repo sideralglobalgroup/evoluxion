@@ -160,7 +160,8 @@ export function saltar(p: Partida, v: Vida) {
     else { const s = seleccion([antesL], L.pool); if (s && Math.abs(s.d) > 0.08) notas.push(`Entre las ${L.plural} sobrevivieron más las de ${s.gen === 'tamano' && s.d < 0 ? 'cuerpos más chicos' : MAS[s.gen]}.`) }
   })
   eco.push(...notas.sort(() => Math.random() - 0.5).slice(0, 2))
-  L0.n = Math.max(4, Math.min(8, mias.length))
+  L0.n = Math.max(4, Math.min(8, mias.length)) + (v.premio ? 3 : 0)
+  if (v.premio) causas.push('Cumpliste el reto: tu linaje prosperó y empieza con más células.')
 
   // el caos llega: desde la generación 2, a algunas de una especie les aparece por azar la membrana para tragar
   const caza = (L: Linaje) => L.pool.some(g => g.membrana >= 0.5)
