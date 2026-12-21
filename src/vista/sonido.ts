@@ -14,21 +14,24 @@ export function encender() {
   src.connect(filtro).connect(fondo).connect(ctx.destination); src.start()
 }
 
-// Música de fondo: un acorde suave que respira y cambia lento; con peligro cerca se pone tenso.
-let notas: OscillatorNode[] = [], musica: GainNode, acorde = 0
-const ACORDES = [[220, 277, 330, 415], [196, 247, 294, 370], [175, 220, 262, 330], [165, 208, 247, 311]]
+// Música de fondo: notas sueltas y suaves, como gotas en el agua, con eco. Nada de acordes que suenan sin parar.
+let musicaOn = false
+const ESCALA = [196, 220, 262, 294, 330, 392, 440, 523] // pentatónica: nunca suena "mal"
 export function musicaInicio() {
-  if (!ctx || notas.length) return
-  musica = ctx.createGain(); musica.gain.value = 0.018
-  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900; f.connect(musica).connect(ctx.destination)
-  notas = ACORDES[0].map(fr => { const o = ctx!.createOscillator(); o.type = 'triangle'; o.frequency.value = fr; o.connect(f); o.start(); return o })
-  setInterval(() => { if (!ctx) return; acorde = (acorde + 1) % ACORDES.length; ACORDES[acorde].forEach((fr, i) => notas[i].frequency.setTargetAtTime(fr * (tension ? 1.06 : 1), ctx!.currentTime, 2.5)) }, 9000)
-}
-let tension = false
-export function peligro(si: boolean) {
-  if (!ctx || !notas.length || si === tension) return; tension = si
-  notas[3].frequency.setTargetAtTime(ACORDES[acorde][3] * (si ? 1.06 : 1), ctx.currentTime, 0.4)
-  musica.gain.setTargetAtTime(si ? 0.03 : 0.018, ctx.currentTime, 0.5)
+  if (!ctx || musicaOn) return; musicaOn = true
+  const eco = ctx.createDelay(); eco.delayTime.value = 0.45
+  const vuelta = ctx.createGain(); vuelta.gain.value = 0.35
+  const salida = ctx.createGain(); salida.gain.value = 0.5
+  eco.connect(vuelta).connect(eco); eco.connect(salida).connect(ctx.destination)
+  const nota = () => {
+    if (!ctx) return
+    const f = ESCALA[Math.floor(Math.random() * ESCALA.length)], t = ctx.currentTime
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.025, t + 0.4); g.gain.exponentialRampToValueAtTime(0.0001, t + 3.5)
+    o.connect(g); g.connect(ctx.destination); g.connect(eco); o.start(t); o.stop(t + 3.6)
+    setTimeout(nota, 2500 + Math.random() * 4500) // a ratos, sin ritmo fijo
+  }
+  setTimeout(nota, 1500)
 }
 
 // hondo: 0 en la orilla, 1 en lo más profundo
