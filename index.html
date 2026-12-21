@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Desvía la evolución</title>
-<meta name="claude:search" content="Prototipo 3D de un juego de evolución que parte en la sopa primitiva: eres una célula entre otras idénticas, absorbes nutrientes de fumarolas y te divides. Las habilidades aparecen por mutación al azar y tus hábitos deciden si se quedan; poco a poco aparecen depredadoras, células verdes o colonias, y algunas especies se extinguen. Simulador de evolución.">
+<meta name="claude:search" content="Juego documental de evolución: Prototipo 3D de un juego de evolución que parte en la sopa primitiva: eres una célula entre otras idénticas, absorbes nutrientes de fumarolas y te divides. Las habilidades aparecen por mutación al azar y tus hábitos deciden si se quedan; poco a poco aparecen depredadoras, células verdes o colonias, y algunas especies se extinguen. Simulador de evolución.">
 <style>
 *{box-sizing:border-box;min-width:0}
 body{margin:0;height:100vh;overflow:hidden;font:15px/1.4 system-ui,sans-serif;color:#eaf6ff;background:#0d4a6e}
@@ -14,6 +14,7 @@ body{margin:0;height:100vh;overflow:hidden;font:15px/1.4 system-ui,sans-serif;co
 #rasgos{margin-top:6px}#rasgos small{color:#bcd}
 h4{margin:8px 0 0;font-size:13px;color:#9fd}
 #msg{position:fixed;left:50%;top:14px;transform:translateX(-50%);font-weight:700;font-size:18px;text-shadow:0 1px 4px #000;max-width:60vw;text-align:center}
+#narra{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);width:min(700px,90vw);text-align:center;font:italic 19px/1.4 Georgia,serif;color:#fff;text-shadow:0 2px 6px #000;transition:opacity .5s;pointer-events:none}
 #ayuda{position:fixed;left:12px;bottom:12px;background:#062a40d9;padding:8px 12px;border-radius:10px;font-size:13px;max-width:560px}
 #panel{position:fixed;right:16px;top:16px;bottom:16px;width:min(480px,92vw);overflow:auto;background:#f5fbff;color:#10263a;padding:16px 18px;border-radius:12px}
 #panel h2{margin:0 0 6px;font-size:22px}#panel h3{margin:12px 0 4px;font-size:15px}#panel ul{margin:0;padding-left:18px}#panel li{margin:4px 0}#panel p{line-height:1.5;margin:6px 0;font-family:Georgia,serif;font-size:15px}
@@ -34,9 +35,9 @@ body{touch-action:none}
 <div class="fila"><span>Vida</span><div class="bar"><i id="bVida" style="background:#8fd3ff"></i></div></div>
 <div id="linaje"></div><div id="rol"></div></div>
 <div id="msg"></div>
-<div id="ayuda"><b>WASD o flechas</b>: nadar · <b>Shift</b>: más rápido · <b>E</b>: dividirte · <b>Espacio</b>: envolver a otra célula (solo si te aparece la membrana flexible).<br>
-<b>Norte</b>: subes por la ladera hacia la orilla: cada vez más luz y restos que trae la ola, pero el sol quema. <b>Sur</b>: bajas a lo oscuro (fumarolas con comida, calor y explosiones) y al barro (te escondes, pero vas lento). Al fondo de todo, agua helada con comida rica. Junto a las fumarolas, minerales ricos pero quemas: entra, come rápido y sal. Cuidado con las olas en la orilla. Las <b>manchas verdes</b> son ácido.<br>
-Todo aparece por mutación al azar; lo que vives decide qué se queda. Solo heredas si te divides.</div>
+<div id="ayuda"><b>WASD</b>: nadar · <b>Shift</b>: rápido · <b>E</b>: dividirte · <b>Espacio</b>: tragar (si puedes).<br>
+Norte: la orilla y la luz. Sur: lo oscuro, el barro y el hielo. Si mueres, sigues en una hermana. Solo heredas si te divides.</div>
+<div id="narra"></div>
 <div id="joy"><div id="bola"></div></div><button class="tb" id="bDiv">Dividir</button><button class="tb" id="bComer">Envolver</button>
 <div id="panel" hidden></div>
 <script type="module" src="/src/main.ts"></script>

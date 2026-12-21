@@ -3,13 +3,14 @@
  "vida": {
   "segundos": 120,
   "energiaInicial": 0.6,
-  "multSprint": 2.5
+  "multSprint": 2.5,
+  "gestacion": 5
  },
  "mundo": {
   "tam": 80,
   "clones": 4,
   "porLinaje": 8,
-  "maxPorLinaje": 28,
+  "maxPorLinaje": 120,
   "rocas": 28,
   "fumarolas": [
    [
@@ -67,7 +68,8 @@
     2.5,
     4.5
    ],
-   "dano": 6
+   "dano": 6,
+   "rico": 2
   },
   "olaPorSeg": 4,
   "calor": {
@@ -154,5 +156,14 @@
  "mutacion": {
   "base": 0.12,
   "porHabito": 0.4
+ },
+ "simbiosis": {
+  "prob": 0.15,
+  "roce": 0.0006
+ },
+ "especiacion": {
+  "prob": 0.2,
+  "minimo": 6,
+  "max": 6
  }
 }

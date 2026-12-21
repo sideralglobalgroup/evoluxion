@@ -1,15 +1,17 @@
 import B from './datos/balance.json'
-import { nuevaPartida, nuevaVida, actualizar, stats, zona, ZONA, enFrio, type Partida, type Vida, type Genes } from './sim/mundo'
-import { saltar, especie, NOMBRE } from './sim/evolucion'
+import { nuevaPartida, nuevaVida, actualizar, stats, zona, ZONA, enFrio, fondoY, type Partida, type Vida, type Genes } from './sim/mundo'
+import { saltar, especie } from './sim/evolucion'
 import { Vista } from './vista/vista3d'
+import { encender, ambiente, sonar } from './vista/sonido'
 
 const $ = (id: string) => document.getElementById(id)!
 const hot = (window as any).claude?.hot
 const esc = (s: string) => s.replace(/[&<>]/g, c => `&#${c.charCodeAt(0)};`)
 let p: Partida, v: Vida, modo: 'jugar' | 'salto' | 'fin' = 'jugar', morph = 0, gAntes: Genes, gDespues: Genes
 const teclas = new Set<string>(); let comer = false, dividir = false
-addEventListener('keydown', e => { teclas.add(e.code); if (e.code === 'Space') { comer = true; e.preventDefault() } if (e.code === 'KeyE') dividir = true })
+addEventListener('keydown', e => { encender(); teclas.add(e.code); if (e.code === 'Space') { comer = true; e.preventDefault() } if (e.code === 'KeyE') dividir = true })
 addEventListener('keyup', e => teclas.delete(e.code))
+addEventListener('pointerdown', () => encender())
 const vista = new Vista($('mar'))
 
 // Controles táctiles: solo aparecen en celular o tablet. En el PC se juega con teclado.
@@ -31,41 +33,55 @@ if (matchMedia('(pointer: coarse)').matches) {
   $('bComer').addEventListener('pointerdown', e => { e.preventDefault(); comer = true })
 }
 
-function empezarVida() { v = nuevaVida(p); vista.limpiar(); modo = 'jugar'; $('panel').hidden = true }
-function nuevaEspecie() { p = nuevaPartida(); vista.escenario(p); empezarVida() }
+function empezarVida() { v = nuevaVida(p); vista.escenario(p); modo = 'jugar'; $('panel').hidden = true }
+function nuevaEspecie() { p = nuevaPartida(); empezarVida() }
 
 function hud() {
   const g = p.lin[0].genes, st = stats(g)
   const barra = (id: string, x: number) => ($(id) as HTMLElement).style.width = Math.max(0, Math.min(100, x)) + '%'
   barra('bEnergia', v.yo.e / st.emax * 100); barra('bVida', 100 - v.edad / B.vida.segundos * 100)
   $('gen').textContent = `Generación ${p.gen} de ${B.generaciones}`
-  $('linaje').textContent = `Tu linaje: ${v.cels.filter(c => c.lin === 0).length} células · te dividiste ${v.yoHab.divisiones} ${v.yoHab.divisiones === 1 ? 'vez' : 'veces'}${v.yoHab.divisiones ? '' : ' (si no te divides, tus cambios no se heredan)'}`
+  const mias = v.cels.filter(c => c.lin === 0).length
+  $('linaje').textContent = `Tu linaje: ${mias} ${mias === 1 ? 'célula' : 'células'}${v.yoHab.divisiones ? '' : ' · divídete (E) para heredar'}`
   const caz = p.lin.filter(L => !L.extinta && stats(L.genes).engulle)
-  $('rol').textContent = (caz.length ? `Pueden envolver a otras células: ${caz.map(L => L.nombre).join(', ')}.` : 'Todo es calma: ninguna célula puede comerse a otra todavía.')
-    + p.lin.filter(L => L.extinta).map(L => ` La ${L.nombre} se extinguió.`).join('')
-  $('zona').textContent = (v.yo.z < B.mundo.zonas.orilla ? '¡EN LA ARENA, TE SECAS!' : ZONA[zona(v.yo.z)]) + (enFrio(v.yo.z) ? ' · AGUA HELADA (comida rica)' : '') + (p.acidos.some(a => Math.hypot(a.x - v.yo.x, a.z - v.yo.z) < a.r) ? ' · ÁCIDO' : '')
-  $('msg').textContent = v.msgT > 0 ? v.msg : ''
+  $('rol').textContent = caz.length ? `Ya hay cazadoras: ${caz.map(L => L.plural).join(', ')}` : 'Todo es calma: nadie se come a nadie'
+  $('zona').textContent = (v.yo.z < B.mundo.zonas.orilla ? '¡EN LA ARENA!' : ZONA[zona(v.yo.z)]) + (enFrio(v.yo.z) ? ' · AGUA HELADA' : '') + (p.acidos.some(a => Math.hypot(a.x - v.yo.x, a.z - v.yo.z) < a.r) ? ' · ÁCIDO' : '')
+  $('msg').textContent = v.yo.gesta > 0 ? `Dividiéndote… ${Math.round((1 - v.yo.gesta / B.vida.gestacion) * 100)}%` : v.msgT > 0 ? v.msg : ''
+  const n = $('narra'); n.textContent = v.narraT > 0 ? v.narra : ''; n.style.opacity = v.narraT > 0 ? String(Math.min(1, v.narraT)) : '0'
+}
+
+// Árbol de la vida: cada especie es una línea en el tiempo; las nuevas salen de su madre.
+function arbol() {
+  const G = Math.max(2, p.gen), W = 420, fila = 24, H = p.lin.length * fila + 24, x = (g: number) => 20 + (g - 1) / (G - 1) * (W - 130)
+  const y = (k: number) => 16 + k * fila, hex = (c: number) => '#' + c.toString(16).padStart(6, '0')
+  const lineas = p.lin.map((L, k) => {
+    const fin = L.extinta ? L.muere : G
+    return `${L.padre >= 0 ? `<line x1="${x(L.nace)}" y1="${y(L.padre)}" x2="${x(L.nace)}" y2="${y(k)}" stroke="${hex(L.color)}" stroke-dasharray="3 2"/>` : ''}
+      <line x1="${x(L.nace)}" y1="${y(k)}" x2="${x(fin)}" y2="${y(k)}" stroke="${hex(L.color)}" stroke-width="${k ? 4 : 6}"/>
+      ${L.extinta ? `<text x="${x(fin) + 4}" y="${y(k) + 4}" font-size="12" fill="#a33">✕ ${esc(L.plural)}</text>` : `<text x="${x(fin) + 6}" y="${y(k) + 4}" font-size="12" fill="#123">${esc(k ? L.plural : 'tu linaje')}</text>`}`
+  }).join('')
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%">${lineas}<text x="20" y="${H - 2}" font-size="10" fill="#678">generación 1</text><text x="${x(G) - 40}" y="${H - 2}" font-size="10" fill="#678">ahora</text></svg>`
 }
 
 function mostrarSalto() {
   const fin = v.fin, r = saltar(p, v)
   gAntes = r.antes; gDespues = { ...p.lin[0].genes }; morph = 0
-  const ultimo = p.gen > B.generaciones
+  const ultimo = r.multicelular || p.gen > B.generaciones
   modo = ultimo ? 'fin' : 'salto'
   const li = (a: string[]) => a.map(x => `<p>${esc(x)}</p>`).join('')
-  const g = p.lin[0].genes, i = p.inicial
   $('panel').innerHTML = `<h2>${esc(fin)}</h2>
-    <h3>Tu linaje</h3>${li(r.causas)}<h3>En el resto del mar</h3>${li(r.eco)}
-    ${ultimo ? `<h2>En qué se convirtió tu linaje</h2><p class="esp">${esc(especie(p))}</p>
-      
-      <button id="otra">Empezar otra vez desde la célula</button>` : `<button id="seguir">Seguir con un descendiente</button>`}`
+    ${li(r.causas)}${r.eco.length ? `<h3>El resto del mar</h3>${li(r.eco)}` : ''}${r.mar.length ? `<h3>El mar cambia</h3>${li(r.mar)}` : ''}
+    ${ultimo ? `<h2>${r.multicelular ? 'Nace el primer cuerpo' : 'Fin de esta historia'}</h2>
+      <p>${r.multicelular ? 'Tus células ya no se separan nunca. Se reparten el trabajo y viven como una sola. Es el primer ser de muchas células: aquí termina la etapa de la célula.' : 'Tu linaje sigue siendo de células sueltas. El mar seguirá sin ti… o contigo, si lo intentas de nuevo.'}</p>
+      <p class="esp">${esc(especie(p))}</p><h3>El árbol de la vida</h3>${arbol()}
+      <button id="otra">Empezar otra vez desde la célula</button>` : `<button id="seguir">Seguir con una descendiente</button>`}`
   $('panel').hidden = false
   const b = document.getElementById('seguir'); if (b) b.onclick = empezarVida
   const o = document.getElementById('otra'); if (o) o.onclick = nuevaEspecie
 }
 
 function iniciar(d: any) {
-  if (d?.p?.lin && d.p.rocas && d.p.acidos) { p = d.p; vista.escenario(p); empezarVida() } else nuevaEspecie()
+  if (d?.p?.amb && d.p.lin?.[0]?.plural) { p = d.p; empezarVida() } else nuevaEspecie()
   hot?.snapshot(() => ({ p }))
   let t0 = performance.now(), cuadro = 0
   const loop = (t: number) => {
@@ -75,6 +91,8 @@ function iniciar(d: any) {
       const jm = Math.hypot(joy.x, joy.z) > 0.25
       actualizar(p, v, dt, { x: k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft') + (jm ? joy.x : 0), z: k('KeyS') + k('ArrowDown') - k('KeyW') - k('ArrowUp') + (jm ? joy.z : 0), sprint: teclas.has('ShiftLeft') || teclas.has('ShiftRight') || Math.hypot(joy.x, joy.z) > 0.95, comer, dividir })
       comer = dividir = false
+      for (const s of v.ruido) sonar(s)
+      ambiente(Math.min(1, Math.max(0, -fondoY(v.yo.z) / 18)))
       if (v.fin) mostrarSalto()
       if (++cuadro % 6 === 0) hud()
       vista.dibujar(p, v)

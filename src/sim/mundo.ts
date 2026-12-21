@@ -4,29 +4,36 @@ import B from '../datos/balance.json'
 
 export type Genes = { tamano: number; flagelo: number; quimio: number; clorofila: number; ocelo: number; membrana: number; boca: number; adhesion: number; pigmento: number; termo: number; abrigo: number; coraza: number }
 export type Habitos = { absorbido: number; movido: number; luz: number; contacto: number; engullido: number; cerca: number; murio: number; hambre: number; divisiones: number; sol: number; calor: number; quemada: number; frio: number; acido: number }
-export type Linaje = { nombre: string; color: number; genes: Genes; n: number; extinta: boolean }
-export type Cel = { id: number; lin: number; x: number; z: number; dir: number; e: number; cd: number; yo: boolean; vivo: boolean }
+export type Linaje = { nombre: string; plural: string; color: number; genes: Genes; n: number; extinta: boolean; casa: number; nace: number; padre: number; muere: number }
+export type Cel = { id: number; lin: number; x: number; z: number; dir: number; e: number; cd: number; yo: boolean; vivo: boolean; causa?: string; meta?: Nutriente; gesta: number }
 export type Nutriente = { x: number; z: number; vx: number; vz: number; t: number }
 export type Resto = { id: number; x: number; z: number; t: number; n: number }
 export type Fumarola = { x: number; z: number; estado: 'quieta' | 'aviso' | 'erupcion' | 'apagada'; t: number }
-export type Acido = { x: number; z: number; r: number }
+export type Acido = { x: number; z: number; r: number; r0: number; fase: number }
 export type Roca = { id: number; x: number; z: number; r: number }
+// Lo que el mar es en esta generación: cambia de una a otra.
+export type Ambiente = { fum: [number, number][]; frioZ: number; luz: number; ola: number }
+// Un rasgo que pasó de una especie a otra (tragada sin digerir, o por intercambio al rozarse).
+export type Prestamo = { lin: number; de: number; gen: keyof Genes; como: 'tragada' | 'roce' }
 
 export const hab0 = (): Habitos => ({ absorbido: 0, movido: 0, luz: 0, contacto: 0, engullido: 0, cerca: 0, murio: 0, hambre: 0, divisiones: 0, sol: 0, calor: 0, quemada: 0, frio: 0, acido: 0 })
 
 let sig = 1
-const azar = (a: number, b: number) => a + Math.random() * (b - a)
+export const azar = (a: number, b: number) => a + Math.random() * (b - a)
+const Z = B.mundo.zonas
 
 export function nuevaPartida() {
   const T = B.mundo.tam / 2 - 3, rocas: Roca[] = []
-  while (rocas.length < B.mundo.rocas) { const x = azar(-T, T), z = azar(-T, T); if (Math.hypot(x, z) > 6) rocas.push({ id: sig++, x, z, r: azar(0.8, 2.2) }) }
+  while (rocas.length < B.mundo.rocas) { const x = azar(-T, T), z = azar(Z.orilla + 3, T); if (Math.hypot(x, z + 8) > 6) rocas.push({ id: sig++, x, z, r: azar(0.8, 2.2) }) }
   const acidos: Acido[] = []
-  while (acidos.length < B.mundo.acido.n) { const x = azar(-T, T), z = azar(-T, T); if (Math.hypot(x, z + 8) > 10) acidos.push({ x, z, r: azar(B.mundo.acido.radio[0], B.mundo.acido.radio[1]) }) }
+  while (acidos.length < B.mundo.acido.n) { const x = azar(-T, T), z = azar(Z.orilla + 4, T); if (Math.hypot(x, z + 8) > 10) { const r = azar(B.mundo.acido.radio[0], B.mundo.acido.radio[1]); acidos.push({ x, z, r, r0: r, fase: azar(0, 7) }) } }
+  const lin = ([['tu linaje', 'tus células', 0xff8a2a, -8], ['celeste', 'celestes', 0x8fdcff, -15], ['roja', 'rojas', 0xff6a6a, 11]] as [string, string, number, number][])
+    .map(([nombre, plural, color, casa], k): Linaje => ({ nombre, plural, color, casa, genes: { ...B.genes }, n: k ? B.mundo.porLinaje : B.mundo.clones, extinta: false, nace: 1, padre: -1, muere: 0 }))
   return {
-    gen: 1, acidos, inicial: { ...B.genes } as Genes, rocas,
-    lin: ([['tu linaje', 0xff8a2a], ['celeste', 0x8fdcff], ['roja', 0xff6a6a]] as [string, number][])
-      .map(([nombre, color], k) => ({ nombre, color, genes: { ...B.genes }, n: k ? B.mundo.porLinaje : B.mundo.clones, extinta: false })) as Linaje[],
-    historia: [] as { gen: number; causas: string[]; eco: string[]; fin: string }[],
+    gen: 1, acidos, inicial: { ...B.genes } as Genes, rocas, lin, caos: false,
+    amb: { fum: B.mundo.fumarolas.map(f => [f[0], f[1]]), frioZ: B.mundo.frio.z, luz: 1, ola: 1 } as Ambiente,
+    vistos: [] as string[], // frases del narrador que ya se dijeron (cada una una sola vez)
+    historia: [] as { gen: number; texto: string[]; fin: string }[],
   }
 }
 export type Partida = ReturnType<typeof nuevaPartida>
@@ -45,79 +52,134 @@ export function stats(g: Genes) {
   }
 }
 export const radio = (g: Genes, e: number) => 0.32 * Math.sqrt(g.tamano) * (0.75 + 0.5 * Math.max(0, Math.min(1, e / (100 * g.tamano))))
-const Z = B.mundo.zonas
+let amb: Ambiente = { fum: [], frioZ: B.mundo.frio.z, luz: 1, ola: 1 }
 export const enLuz = (z: number) => z < Z.superficie
-// La ladera: al norte sube hasta la superficie, al sur baja a lo oscuro y al barro.
-export const enFrio = (z: number) => z > B.mundo.frio.z
-export const enTierra = (z: number) => z < B.mundo.zonas.orilla
+export const enFrio = (z: number) => z > amb.frioZ
+export const enTierra = (z: number) => z < Z.orilla
+// La ladera: al norte sube hasta la orilla, al sur baja a lo oscuro, al barro y al agua helada.
 export const fondoY = (z: number) => -(z + 37) * 0.32
 // Cuánta luz llega (1 en la orilla, 0 en lo hondo): cambia de a poco con la profundidad.
-export const luzEn = (z: number) => Math.max(0, Math.min(1, 1 + fondoY(z) / 12))
+export const luzEn = (z: number) => Math.max(0, Math.min(1, 1 + fondoY(z) / 12)) * amb.luz
 export type Zona = 'superficie' | 'media' | 'oscuro' | 'barro'
 export const zona = (z: number): Zona => z < Z.superficie ? 'superficie' : z < Z.oscuro ? 'media' : z < Z.barro ? 'oscuro' : 'barro'
 export const ZONA: Record<Zona, string> = {
-  superficie: 'Orilla: mucha luz y restos que trae la ola, pero el sol quema y las olas arrastran', media: 'Agua media: tranquila, pero hay poca comida',
-  oscuro: 'Fondo oscuro: fumarolas con minerales, mucha comida, pero calor y explosiones', barro: 'Barro: escondida de todos, pero lenta',
+  superficie: 'Orilla: luz y restos de la ola; el sol quema', media: 'Agua media: tranquila, poca comida',
+  oscuro: 'Fondo oscuro: fumarolas, calor y explosiones', barro: 'Barro: escondida, pero lenta',
 }
 
-const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
+export const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 const hacia = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.atan2(b.x - a.x, b.z - a.z)
 const T = B.mundo.tam / 2 - 1
-const corriente = (z: number, t: number) => z < Z.oscuro ? Math.sin(t * 0.08 + z * 0.13) * B.mundo.corriente * (z < Z.superficie ? 1.5 : 0.6) : 0
+const corriente = (z: number, t: number) => z < Z.oscuro ? Math.sin(t * 0.08 + z * 0.13) * B.mundo.corriente * (z < Z.superficie ? 1.5 * amb.ola : 0.6) : 0
 const lento = (z: number) => z > Z.barro ? B.mundo.lentoBarro : 1
 const mover = (s: { x: number; z: number; dir: number }, vel: number, dt: number) => {
   s.x = Math.max(-T, Math.min(T, s.x + Math.sin(s.dir) * vel * dt)); s.z = Math.max(Math.min(s.z, Z.orilla), Math.min(T, s.z + Math.cos(s.dir) * vel * dt))
 }
-const cel = (lin: number, x: number, z: number, e: number, yo = false): Cel => ({ id: sig++, lin, x, z, dir: azar(0, 7), e, cd: 0, yo, vivo: true })
+const cel = (lin: number, x: number, z: number, e: number, yo = false): Cel => ({ id: sig++, lin, x, z, dir: azar(0, 7), e, cd: 0, yo, vivo: true, gesta: 0 })
 
 export function nuevaVida(p: Partida) {
+  amb = p.amb
   const cels: Cel[] = [], emax = (k: number) => 100 * p.lin[k].genes.tamano
   const yo = cel(0, 0, -8, emax(0) * B.vida.energiaInicial, true); cels.push(yo)
   p.lin.forEach((L, k) => {
     if (L.extinta) return
-    const cx = k ? azar(-25, 25) : 0, cz = k === 1 ? azar(-20, -10) : k === 2 ? azar(6, 16) : -8
-    for (let i = 0; i < L.n; i++) cels.push(cel(k, cx + azar(-5, 5), cz + azar(-5, 5), emax(k) * azar(0.4, 0.7)))
+    const cx = k ? azar(-25, 25) : 0
+    for (let i = 0; i < L.n; i++) cels.push(cel(k, cx + azar(-5, 5), L.casa + azar(-5, 5), emax(k) * azar(0.4, 0.7)))
   })
   const nut: Nutriente[] = []
   for (let i = 0; i < 40; i++) nut.push({ x: azar(-T, T), z: azar(Z.orilla, Z.superficie + 4), vx: 0, vz: 0, t: azar(0, 20) })
-  for (let i = 0; i < 140; i++) { const [fx, fz] = B.mundo.fumarolas[i % B.mundo.fumarolas.length], a = azar(0, 7), r = azar(0, 12); nut.push({ x: fx + Math.sin(a) * r, z: fz + Math.cos(a) * r, vx: 0, vz: 0, t: azar(0, 20) }) }
+  for (let i = 0; i < 140; i++) { const [fx, fz] = amb.fum[i % amb.fum.length], a = azar(0, 7), r = azar(0, 12); nut.push({ x: fx + Math.sin(a) * r, z: fz + Math.cos(a) * r, vx: 0, vz: 0, t: azar(0, 20) }) }
   return {
-    fum: B.mundo.fumarolas.map(([x, z]) => ({ x, z, estado: 'quieta', t: azar(8, 30) }) as Fumarola), olaT: azar(B.mundo.ola.cada[0], B.mundo.ola.cada[1]), olaAviso: false, cels, yo, nut, restos: [] as Resto[], fin: '', asesino: '', edad: 0, reloj: 0, msg: '', msgT: 0, moviendo: false,
+    fum: amb.fum.map(([x, z]) => ({ x, z, estado: 'quieta', t: azar(8, 30) }) as Fumarola), olaT: azar(B.mundo.ola.cada[0], B.mundo.ola.cada[1]), olaAviso: false,
+    cels, yo, nut, restos: [] as Resto[], fin: '', edad: 0, reloj: 0, msg: '', msgT: 0, moviendo: false,
+    cuerpos: 1, muertes: [] as string[], estres: p.lin.map(() => ({} as Record<string, number>)), prestamos: [] as Prestamo[], narra: '', narraT: 0,
     yoHab: hab0(), hab: p.lin.map(hab0),
+    ruido: [] as string[], // sonidos que ocurrieron este cuadro (el audio los lee)
   }
 }
 export type Vida = ReturnType<typeof nuevaVida>
 const aviso = (v: Vida, t: string) => { v.msg = t; v.msgT = 3 }
 
+// El narrador: una frase corta la primera vez que pasa algo importante en la partida.
+const FRASES: Record<string, string> = {
+  inicio: 'Hace casi cuatro mil millones de años. En un mar sin nombre, células idénticas flotan sin saber qué son.',
+  orilla: 'Por primera vez, una célula se atreve a subir hasta la luz.',
+  oscuro: 'Abajo, donde no llega el sol, la vida come de la roca caliente.',
+  frio: 'En el fondo helado hay comida que nadie ha tocado. Por algo será.',
+  division: 'Una se vuelve dos. Así empieza todo linaje.',
+  clon: 'Una célula muere, pero el linaje no. La vida sigue en sus hermanas.',
+  engulle: 'Por primera vez, una célula se traga a otra. El mar ya no es un lugar tranquilo.',
+  erupcion: 'La roca escupe fuego. Las que estaban cerca no alcanzaron a entender.',
+  tierra: 'La ola deja a una célula en la arena. Fuera del agua, la vida todavía no sabe existir.',
+  colonia: 'Algunas hermanas ya no se separan. Juntas, aguantan más.',
+}
+function narrar(p: Partida, v: Vida, k: string) {
+  if (p.vistos.includes(k)) return
+  p.vistos.push(k); v.narra = FRASES[k]; v.narraT = 6
+}
+
 // ¿Puede a envolver a b? Necesita membrana flexible y ser bastante más grande (con boca, basta con ser igual).
-export function puedeEngullir(p: Partida, a: Cel, b: Cel) {
+// Una célula pegada a dos hermanas de su colonia es más difícil de tragar.
+export function puedeEngullir(p: Partida, a: Cel, b: Cel, cels?: Cel[]) {
   const ga = p.lin[a.lin].genes, s = stats(ga)
-  return s.engulle && radio(ga, a.e) >= radio(p.lin[b.lin].genes, b.e) * s.ratio
+  const protegida = cels && p.lin[b.lin].genes.adhesion >= 0.3 && cels.filter(o => o !== b && o.vivo && o.lin === b.lin && dist(o, b) < 1.3).length >= 2
+  return s.engulle && radio(ga, a.e) >= radio(p.lin[b.lin].genes, b.e) * s.ratio * (protegida ? 1.6 : 1)
 }
 
 function engullir(p: Partida, v: Vida, a: Cel, b: Cel) {
   b.vivo = false; a.e = Math.min(stats(p.lin[a.lin].genes).emax, a.e + b.e * 0.7 + 10)
   v.hab[b.lin].murio++
   if (a.yo) v.yoHab.engullido++; else v.hab[a.lin].engullido++
-  if (b.yo) { v.asesino = `una célula ${p.lin[a.lin].nombre}`; v.fin = `Te envolvió ${v.asesino}` }
+  if (b.yo) b.causa = `Te envolvió una célula ${p.lin[a.lin].nombre}`
+  if (a.yo || b.yo || dist(a, v.yo) < 10) v.ruido.push('tragar')
+  narrar(p, v, 'engulle')
+  // a veces la tragada no se digiere: se queda adentro y le presta lo que sabía hacer (así nacieron las mitocondrias)
+  if (a.lin !== b.lin && Math.random() < B.simbiosis.prob) {
+    const gb = p.lin[b.lin].genes, ga = p.lin[a.lin].genes
+    const util = (Object.keys(gb) as (keyof Genes)[]).filter(k => k !== 'tamano' && k !== 'membrana' && k !== 'boca' && gb[k] >= 0.3 && ga[k] < gb[k])
+    if (util.length) v.prestamos.push({ lin: a.lin, de: b.lin, gen: util[Math.floor(Math.random() * util.length)], como: 'tragada' })
+  }
 }
 
-function dividir(v: Vida, c: Cel) {
-  if (v.cels.filter(o => o.vivo && o.lin === c.lin).length >= B.mundo.maxPorLinaje) return false
-  c.e *= 0.5
-  v.cels.push(cel(c.lin, c.x + azar(-0.6, 0.6), c.z + azar(-0.6, 0.6), c.e))
-  if (c.yo) v.yoHab.divisiones++; else v.hab[c.lin].divisiones++
+// Dividirse toma tiempo (gestación). El lugar importa: en el frío tarda más, junto al calor menos,
+// y las hijas que nacen bajo estrés (sol, ácido, hielo, fuego) mutan más.
+export const lugarEstres = (p: Partida, v: Vida, c: { x: number; z: number }) =>
+  p.acidos.some(a => dist(a, c) < a.r) ? 'acido' : enFrio(c.z) ? 'frio' : v.fum.some(f => f.estado !== 'apagada' && dist(f, c) < B.mundo.calor.radio + 1) ? 'calor'
+  : zona(c.z) === 'superficie' && c.z < Z.superficie - 5 ? 'sol' : ''
+const ritmoGesta = (p: Partida, v: Vida, c: Cel) => enFrio(c.z) ? 0.4 : v.fum.some(f => f.estado !== 'apagada' && dist(f, c) < 6) ? 1.6 : 1
+
+function dividir(p: Partida, v: Vida, c: Cel) {
+  if (c.gesta > 0 || v.cels.filter(o => o.vivo && o.lin === c.lin).length >= B.mundo.maxPorLinaje) return false
+  c.gesta = B.vida.gestacion
   return true
 }
+function partir(p: Partida, v: Vida, c: Cel) {
+  if (c.e < stats(p.lin[c.lin].genes).emax * 0.3) { if (c.yo) aviso(v, 'La división falló: no te alcanzó la energía'); return }
+  c.e *= 0.5
+  v.cels.push(cel(c.lin, c.x + azar(-0.6, 0.6), c.z + azar(-0.6, 0.6), c.e))
+  const lugar = lugarEstres(p, v, c); if (lugar) v.estres[c.lin][lugar] = (v.estres[c.lin][lugar] ?? 0) + (c.lin ? 0.15 : 1)
+  if (c.yo) { v.yoHab.divisiones++; narrar(p, v, 'division'); v.ruido.push('dividir') } else v.hab[c.lin].divisiones++
+}
 
-// Nadie atraviesa nada: las células se empujan entre sí y chocan con las rocas.
-function choques(p: Partida, v: Vida, vivas: Cel[]) {
+// Nadie atraviesa nada: las células se empujan entre sí (la más gorda pesa más) y chocan con las rocas.
+function choques(p: Partida, v: Vida, vivas: Cel[], dt: number) {
   const r = vivas.map(c => radio(p.lin[c.lin].genes, c.e))
   for (let i = 0; i < vivas.length; i++) {
     const a = vivas[i]
     for (let j = i + 1; j < vivas.length; j++) {
       const b = vivas[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 0.001, m = r[i] + r[j]
-      if (d < m) { const wa = r[i] ** 3, wb = r[j] ** 3, k = (m - d) / d, ka = k * wb / (wa + wb), kb = k * wa / (wa + wb); a.x -= dx * ka; a.z -= dz * ka; b.x += dx * kb; b.z += dz * kb } // la más gorda pesa más y empuja
+      if (d >= m) continue
+      const wa = r[i] ** 3, wb = r[j] ** 3, k = (m - d) / d, ka = k * wb / (wa + wb), kb = k * wa / (wa + wb)
+      a.x -= dx * ka; a.z -= dz * ka; b.x += dx * kb; b.z += dz * kb
+      if (a.lin === b.lin) {
+        // colonia: hermanas pegadas comparten energía
+        if (p.lin[a.lin].genes.adhesion >= 0.3) { const q = (a.e - b.e) * 0.3 * dt; a.e -= q; b.e += q }
+      } else if (Math.random() < B.simbiosis.roce * dt * 60) {
+        // al rozarse, dos especies distintas a veces se pasan un pedacito de material
+        const de = Math.random() < 0.5 ? a : b, a2 = de === a ? b : a, gd = p.lin[de.lin].genes, ga = p.lin[a2.lin].genes
+        const util = (Object.keys(gd) as (keyof Genes)[]).filter(k => k !== 'tamano' && gd[k] >= 0.2 && ga[k] < gd[k])
+        if (util.length) v.prestamos.push({ lin: a2.lin, de: de.lin, gen: util[Math.floor(Math.random() * util.length)], como: 'roce' })
+      }
     }
     for (const o of p.rocas) {
       const dx = a.x - o.x, dz = a.z - o.z, d = Math.hypot(dx, dz) || 0.001, m = r[i] + o.r
@@ -126,19 +188,64 @@ function choques(p: Partida, v: Vida, vivas: Cel[]) {
   }
 }
 
+// Cerebro simple de las otras células: huir, cazar si pueden, y si no buscar comida sin amontonarse.
+function decidir(p: Partida, v: Vida, c: Cel, vivas: Cel[], dt: number) {
+  const M = B.mundo, g = p.lin[c.lin].genes, s = stats(g), r = radio(g, c.e), yo = v.yo, L = p.lin[c.lin]
+  const vis = zona(c.z) === 'oscuro' || zona(c.z) === 'barro' ? 5 + s.quimio * 0.2 : s.vision
+  let amenaza: Cel | null = null, presa: Cel | null = null, da = vis, dp = vis, cerca = 0
+  for (const o of vivas) {
+    if (o === c || !o.vivo) continue
+    const d = dist(o, c)
+    if (d < 2) cerca++
+    if (o.lin === c.lin || d >= vis || (zona(o.z) === 'barro' && d > 2)) continue
+    if (puedeEngullir(p, o, c, vivas) && d < da) { da = d; amenaza = o }
+    else if (c.e < s.emax * 0.6 && puedeEngullir(p, c, o, vivas) && d < dp) { dp = d; presa = o }
+  }
+  let vel = s.vel * 0.7 * lento(c.z)
+  const peligro = v.fum.find(f => (f.estado === 'aviso' || f.estado === 'erupcion') && dist(f, c) < M.erupcion.radio + 2 && g.termo < 0.8)
+  const acido = g.coraza < 0.5 ? p.acidos.find(a => dist(a, c) < a.r + 0.5) : undefined
+  if (peligro) { c.dir = hacia(peligro, c); vel = s.vel }
+  else if (acido) c.dir = hacia(acido, c)
+  else if (enFrio(c.z) && g.abrigo < 0.5 && (c.e < s.emax * 0.6 || Math.random() < dt * 0.3)) c.dir = Math.PI
+  else if (enTierra(c.z)) c.dir = 0
+  else if (zona(c.z) === 'superficie' && g.pigmento < 0.4 && c.e < s.emax * 0.5) c.dir = 0
+  else if (amenaza) { c.dir = hacia(amenaza, c); vel = s.vel }
+  else if (presa) { c.dir = hacia(c, presa); vel = s.vel; if (dp < r + radio(p.lin[presa.lin].genes, presa.e) + 0.2 && c.cd <= 0) { c.cd = 1; engullir(p, v, c, presa) } }
+  else {
+    // la comida elegida se mantiene hasta comerla; si hay mucha gente alrededor, busca otra más lejos
+    const sentidos = Math.max(vis, s.quimio)
+    if (c.meta && (c.meta.t >= 1e9 || dist(c.meta, c) > sentidos * 1.5)) c.meta = undefined
+    if (!c.meta || (cerca >= 4 && Math.random() < dt)) {
+      const opciones = v.nut.filter(n => dist(n, c) < sentidos).sort((a, b) => dist(a, c) - dist(b, c)).slice(0, cerca >= 4 ? 12 : 4)
+      c.meta = opciones[Math.floor(Math.random() * opciones.length)]
+    }
+    const junto = g.adhesion >= 0.3 ? vivas.find(o => o !== c && o.lin === c.lin && dist(o, c) < 6 && dist(o, c) > 1.4) : undefined
+    if (c.lin === 0 && g.adhesion >= 0.3 && dist(c, yo) > 1.5) c.dir = hacia(c, yo)
+    else if (junto && Math.random() < 0.5) c.dir = hacia(c, junto)
+    else if (g.clorofila > 0.3 && luzEn(c.z) < 0.5 && c.e < s.emax * 0.7) c.dir = Math.PI
+    else if (c.meta) c.dir = hacia(c, c.meta)
+    else if (Math.abs(c.z - L.casa) > 12) c.dir = c.z > L.casa ? Math.PI : 0 // vuelve a su zona de siempre
+    else { c.dir += azar(-2, 2) * dt; vel = s.vel * 0.4 }
+  }
+  mover(c, vel, dt); v.hab[c.lin].movido += vel * dt
+  c.e -= s.gasto * dt * 0.8
+  if (c.lin !== 0 && c.e >= s.emax * 0.85) dividir(p, v, c) // tus hermanas no se dividen solas: eso lo decides tú
+}
+
 export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z: number; sprint: boolean; comer: boolean; dividir: boolean }) {
   if (v.fin) return
-  v.reloj += dt; v.edad += dt; v.msgT -= dt
+  v.reloj += dt; v.edad += dt; v.msgT -= dt; v.narraT -= dt; v.ruido = []
+  narrar(p, v, 'inicio')
   const M = B.mundo, st = p.lin.map(L => stats(L.genes)), yo = v.yo
 
   // las fumarolas del fondo sueltan nutrientes; los restos de células muertas también
   const E = M.erupcion
   for (const f of v.fum) {
     f.t -= dt
-    if (f.estado === 'quieta' && Math.random() < dt * M.apagon.prob) { f.estado = 'apagada'; f.t = M.apagon.dura; if (dist(f, yo) < 14) aviso(v, 'La fumarola se apagó: la comida se acaba aquí. Busca otra.') }
+    if (f.estado === 'quieta' && Math.random() < dt * M.apagon.prob) { f.estado = 'apagada'; f.t = M.apagon.dura; if (dist(f, yo) < 14) aviso(v, 'La fumarola se apagó: aquí se acaba la comida') }
     if (f.t <= 0) {
-      if (f.estado === 'quieta') { f.estado = 'aviso'; f.t = E.aviso; if (dist(f, yo) < 12) aviso(v, '¡La fumarola tiembla: va a explotar! Aléjate.') }
-      else if (f.estado === 'aviso') { f.estado = 'erupcion'; f.t = E.dura }
+      if (f.estado === 'quieta') { f.estado = 'aviso'; f.t = E.aviso; if (dist(f, yo) < 12) { aviso(v, '¡La fumarola tiembla!'); v.ruido.push('temblor') } }
+      else if (f.estado === 'aviso') { f.estado = 'erupcion'; f.t = E.dura; if (dist(f, yo) < 16) { v.ruido.push('explosion'); narrar(p, v, 'erupcion') } }
       else { f.estado = 'quieta'; f.t = azar(E.cada[0], E.cada[1]) }
     }
     if (f.estado !== 'apagada' && v.nut.length < M.maxNutrientes && Math.random() < dt * M.nutrientesPorSeg * (f.estado === 'erupcion' ? 4 : 1)) {
@@ -146,14 +253,16 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
     }
   }
   if (v.nut.length < M.maxNutrientes && Math.random() < dt * M.olaPorSeg) v.nut.push({ x: azar(-T, T), z: azar(Z.orilla, Z.superficie + 4), vx: 0, vz: azar(0.1, 0.3), t: 0 })
-  if (v.nut.length < M.maxNutrientes && Math.random() < dt * 1.5) v.nut.push({ x: azar(-T, T), z: azar(M.frio.z + 1, T), vx: 0, vz: 0, t: 0 })
+  if (v.nut.length < M.maxNutrientes && Math.random() < dt * 1.5) v.nut.push({ x: azar(-T, T), z: azar(amb.frioZ + 1, T), vx: 0, vz: 0, t: 0 })
   v.olaT -= dt
-  if (v.olaT <= M.ola.aviso && !v.olaAviso) { v.olaAviso = true; if (yo.z < Z.superficie) aviso(v, '¡Viene una ola grande! Aléjate de la orilla.') }
+  if (v.olaT <= M.ola.aviso && !v.olaAviso) { v.olaAviso = true; if (yo.z < Z.superficie) { aviso(v, '¡Viene una ola grande!'); v.ruido.push('ola') } }
   if (v.olaT <= 0) {
-    const empuje = M.ola.fuerza * dt / M.ola.dura
+    const empuje = M.ola.fuerza * amb.ola * dt / M.ola.dura
     for (const c of v.cels) if (c.z < Z.superficie) { c.z -= empuje * (1 - (c.z - Z.orilla) / (Z.superficie - Z.orilla) * 0.7); if (c.z < Z.orilla - 4) c.z = Z.orilla - 4 }
-    if (v.olaT <= -M.ola.dura) { v.olaT = azar(M.ola.cada[0], M.ola.cada[1]); v.olaAviso = false }
+    if (v.olaT <= -M.ola.dura) { v.olaT = azar(M.ola.cada[0], M.ola.cada[1]) / amb.ola; v.olaAviso = false }
   }
+  for (const a of p.acidos) { a.x += Math.sin(v.reloj * 0.05 + a.fase) * 0.4 * dt; a.z += Math.cos(v.reloj * 0.04 + a.fase) * 0.3 * dt; a.r = a.r0 * (0.65 + 0.35 * Math.sin(v.reloj * 0.15 + a.fase)) }
+  if (v.nut.length < M.maxNutrientes && Math.random() < dt * 1.2) { const a = p.acidos[Math.floor(Math.random() * p.acidos.length)], ang = azar(0, 7), rr = azar(0, a.r); v.nut.push({ x: a.x + Math.sin(ang) * rr, z: a.z + Math.cos(ang) * rr, vx: 0, vz: 0, t: 0 }) }
   for (const r of v.restos) { r.t += dt; if (r.t > 2.5) { r.t = 0; r.n--; v.nut.push({ x: r.x, z: r.z, vx: azar(-0.3, 0.3), vz: azar(-0.3, 0.3), t: 0 }) } }
   v.restos = v.restos.filter(r => r.n > 0)
   for (const n of v.nut) { n.x += corriente(n.z, v.reloj) * dt * 0.6; n.x += n.vx * dt; n.z += n.vz * dt; n.vx *= 1 - 0.3 * dt; n.vz *= 1 - 0.3 * dt; n.t += dt }
@@ -165,17 +274,17 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
   if (v.moviendo) { yo.dir = Math.atan2(ent.x, ent.z); const vel = sy.vel * (sprint ? 1.8 : 1) * lento(yo.z); mover(yo, vel, dt); v.yoHab.movido += vel * dt }
   yo.e -= sy.gasto * (sprint ? B.vida.multSprint : v.moviendo ? 1 : 0.5) * dt
   if (ent.dividir) {
-    if (yo.e < sy.emax * 0.6) aviso(v, 'Necesitas más energía para dividirte')
-    else if (dividir(v, yo)) aviso(v, '¡Te dividiste! Nació un clon con tus genes')
-    else aviso(v, 'Hay demasiados de tu linaje para seguir dividiéndote')
+    if (yo.gesta > 0) aviso(v, 'Ya te estás dividiendo')
+    else if (yo.e < sy.emax * 0.6) aviso(v, 'Te falta energía para dividirte')
+    else if (dividir(p, v, yo)) aviso(v, enFrio(yo.z) ? 'Empiezas a dividirte… en el frío todo va lento' : 'Empiezas a dividirte…')
   }
   if (ent.comer && yo.cd <= 0) {
     yo.cd = 0.5
     const r = radio(gy, yo.e), otra = v.cels.filter(o => o.vivo && !o.yo && dist(o, yo) < r + radio(p.lin[o.lin].genes, o.e) + 0.35).sort((a, b) => dist(a, yo) - dist(b, yo))[0]
-    if (!sy.engulle) aviso(v, 'Aún no puedes comerte a otras células: no tienes cómo. Solo absorbes nutrientes.')
+    if (!sy.engulle) aviso(v, 'No tienes cómo comerte a otra célula')
     else if (!otra) aviso(v, 'No estás tocando a ninguna célula')
-    else if (!puedeEngullir(p, yo, otra)) aviso(v, gy.boca >= 0.5 ? 'Es más grande que tú' : 'Es muy grande para envolverla: tienes que ser bastante más grande')
-    else { engullir(p, v, yo, otra); aviso(v, otra.lin === 0 ? 'Envolviste a uno de tu linaje' : `¡Envolviste a una célula ${p.lin[otra.lin].nombre}!`) }
+    else if (!puedeEngullir(p, yo, otra, v.cels)) aviso(v, 'Es muy grande para envolverla')
+    else engullir(p, v, yo, otra)
   }
 
   // todas las células: gastan, absorben, usan la luz; las demás deciden solas
@@ -184,75 +293,61 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
     if (!c.vivo) continue
     const g = p.lin[c.lin].genes, s = st[c.lin], h = c.yo ? v.yoHab : v.hab[c.lin], r = radio(g, c.e)
     c.cd -= dt
-    if (!c.yo) {
-      const vis = zona(c.z) === 'oscuro' || zona(c.z) === 'barro' ? 5 + s.quimio * 0.2 : s.vision
-      let amenaza: Cel | null = null, presa: Cel | null = null, da = vis, dp = vis
-      for (const o of vivas) {
-        if (o === c || !o.vivo || o.lin === c.lin) continue
-        const d = dist(o, c)
-        if (d >= vis || (zona(o.z) === 'barro' && d > 2)) continue
-        if (puedeEngullir(p, o, c) && d < da) { da = d; amenaza = o }
-        else if (c.e < s.emax * 0.6 && puedeEngullir(p, c, o) && d < dp) { dp = d; presa = o }
-      }
-      let vel = s.vel * 0.7 * lento(c.z)
-      const peligro = v.fum.find(f => (f.estado === 'aviso' || f.estado === 'erupcion') && dist(f, c) < M.erupcion.radio + 2 && g.termo < 0.8)
-      if (peligro) { c.dir = hacia(peligro, c); vel = s.vel }
-      else if (p.acidos.some(a => dist(a, c) < a.r + 0.5) && g.coraza < 0.5) { const a = p.acidos.find(a => dist(a, c) < a.r + 0.5)!; c.dir = hacia(a, c) }
-      else if (enFrio(c.z) && g.abrigo < 0.5 && (c.e < s.emax * 0.6 || Math.random() < dt * 0.3)) c.dir = Math.PI
-      else if (enTierra(c.z)) c.dir = 0
-      else if (zona(c.z) === 'superficie' && g.pigmento < 0.4 && c.e < s.emax * 0.5) c.dir = 0
-      else if (amenaza) { c.dir = hacia(amenaza, c); vel = s.vel }
-      else if (presa) { c.dir = hacia(c, presa); vel = s.vel; if (dp < r + radio(p.lin[presa.lin].genes, presa.e) + 0.2 && c.cd <= 0) { c.cd = 1; engullir(p, v, c, presa) } }
-      else {
-        let mejor: Nutriente | null = null, dn = Math.max(s.vision, s.quimio)
-        for (const n of v.nut) { const d = dist(n, c); if (d < dn) { dn = d; mejor = n } }
-        const junto = g.adhesion >= 0.3 ? vivas.filter(o => o !== c && o.lin === c.lin && dist(o, c) < 6).sort((a, b) => dist(a, c) - dist(b, c))[0] : undefined
-        if (c.lin === 0 && g.adhesion >= 0.3 && dist(c, yo) > 1.5) c.dir = hacia(c, yo)
-        else if (junto && dist(junto, c) > 1.4 && Math.random() < 0.5) c.dir = hacia(c, junto)
-        else if (g.clorofila > 0.3 && !enLuz(c.z) && c.e < s.emax * 0.7) c.dir = Math.PI
-        else if (mejor) c.dir = hacia(c, mejor)
-        else { c.dir += azar(-2, 2) * dt; vel = s.vel * 0.4 }
-      }
-      mover(c, vel, dt); h.movido += vel * dt
-      c.e -= s.gasto * dt * 0.8
-      if (c.e >= s.emax * 0.85) dividir(v, c)
+    if (!c.yo) decidir(p, v, c, vivas, dt)
+    if (c.gesta > 0) { c.e -= 0.6 * dt; c.gesta -= dt * ritmoGesta(p, v, c); if (c.gesta <= 0) { c.gesta = 0; partir(p, v, c) } }
+    for (const n of v.nut) if (n.t < 1e9 && dist(n, c) < r + 0.35) {
+      n.t = 1e9; const val = M.nutriente * (enFrio(n.z) ? M.frio.rico : p.acidos.some(a => dist(a, n) < a.r) ? M.acido.rico : v.fum.some(f => f.estado !== 'apagada' && dist(f, n) < M.calor.radio) ? M.calor.rico : 1)
+      c.e += val; h.absorbido += val; if (c.yo) v.ruido.push('comer')
     }
-    // absorber los nutrientes que toques y la luz si tienes clorofila
-    for (const n of v.nut) if (n.t < 1e9 && dist(n, c) < r + 0.35) { n.t = 1e9; const val = M.nutriente * (enFrio(n.z) ? M.frio.rico : v.fum.some(f => f.estado !== 'apagada' && dist(f, n) < M.calor.radio) ? M.calor.rico : 1); c.e += val; h.absorbido += val }
-    const zn = zona(c.z)
     const L = luzEn(c.z)
     c.e += s.luz * 1.5 * L * L * dt; h.luz += L * L * dt
-    if (zn === 'superficie') { const q = (Z.superficie - c.z) / (Z.superficie - Z.orilla); h.sol += q * dt; c.e -= M.uv * q * Math.max(0, 1 - g.pigmento) * dt }
+    if (zona(c.z) === 'superficie') { const q = (Z.superficie - c.z) / (Z.superficie - Z.orilla) * amb.luz; h.sol += q * dt; c.e -= M.uv * q * Math.max(0, 1 - g.pigmento) * dt; if (c.e <= 0) c.causa ??= 'El sol te quemó' }
     c.x += corriente(c.z, v.reloj) * dt
     for (const f of v.fum) {
       const d = dist(f, c)
-      if (f.estado === 'erupcion' && d < M.erupcion.radio) { c.e -= M.erupcion.dano * Math.max(0, 1 - g.termo / 1.2) * dt; h.calor += dt * 3; if (c.e <= 0) { h.quemada++; if (c.yo) v.fin = 'Te quemó la explosión de una fumarola' } }
-      else if (f.estado !== 'apagada' && d < M.calor.radio) { const q = 1 - d / M.calor.radio; c.e -= M.calor.dano * q * Math.max(0, 1 - g.termo / 1.2) * dt; h.calor += q * dt * 0.6; if (c.e <= 0) { h.quemada++; if (c.yo) v.fin = 'Te acercaste demasiado al calor de la fumarola' } }
+      if (f.estado === 'erupcion' && d < E.radio) { c.e -= E.dano * Math.max(0, 1 - g.termo / 1.2) * dt; h.calor += dt * 3; if (c.e <= 0) { h.quemada++; c.causa ??= 'Te quemó la explosión de una fumarola' } }
+      else if (f.estado !== 'apagada' && d < M.calor.radio) { const q = 1 - d / M.calor.radio; c.e -= M.calor.dano * q * Math.max(0, 1 - g.termo / 1.2) * dt; h.calor += q * dt * 0.6; if (c.e <= 0) { h.quemada++; c.causa ??= 'Te acercaste demasiado al calor' } }
     }
-    if (enTierra(c.z)) { c.e -= M.ola.seca * dt; if (c.e <= 0 && c.yo) v.fin = 'Una ola te dejó en la arena y te secaste' }
-    if (enFrio(c.z)) { h.frio += dt; c.e -= M.frio.dano * Math.max(0, 1 - g.abrigo) * dt }
-    for (const a of p.acidos) if (dist(a, c) < a.r) { h.acido += dt; c.e -= M.acido.dano * Math.max(0, 1 - g.coraza) * dt }
+    if (enTierra(c.z)) { c.e -= M.ola.seca * dt; if (c.e <= 0) c.causa ??= 'Una ola te dejó en la arena' }
+    if (enFrio(c.z)) { h.frio += dt; c.e -= M.frio.dano * Math.max(0, 1 - g.abrigo) * dt; if (c.e <= 0) c.causa ??= 'Te congelaste en el fondo' }
+    for (const a of p.acidos) if (dist(a, c) < a.r) { h.acido += dt; c.e -= M.acido.dano * Math.max(0, 1 - g.coraza) * dt; if (c.e <= 0) c.causa ??= 'El ácido te deshizo' }
     c.e = Math.min(s.emax, c.e)
-    if (c.e <= 0) { c.vivo = false; h.hambre++; v.restos.push({ id: sig++, x: c.x, z: c.z, t: 0, n: 3 }); if (c.yo && !v.fin) v.fin = 'Te quedaste sin energía' }
+    if (c.e <= 0) { c.vivo = false; h.hambre++; v.restos.push({ id: sig++, x: c.x, z: c.z, t: 0, n: 3 }); c.causa ??= 'Te quedaste sin energía' }
   }
   v.nut = v.nut.filter(n => n.t < 1e9)
-  const vivas2 = vivas.filter(c => c.vivo)
-  choques(p, v, vivas2)
-  // hábitos tuyos que dependen de los demás
-  const ry = radio(gy, yo.e)
-  if (enTierra(yo.z)) aviso(v, '¡Estás en la arena! Nada al agua (hacia el sur) o te secas')
-  else if (v.msgT < -6) {
-    if (zona(yo.z) === 'superficie' && gy.pigmento < 0.5) aviso(v, 'El sol te quema: aquí hay luz, pero pierdes energía')
-    else if (enFrio(yo.z) && gy.abrigo < 0.5) aviso(v, 'Agua helada del fondo: aquí hay comida rica, pero te congelas. Come rápido y sube.')
-    else if (v.fum.some(f => f.estado !== 'apagada' && dist(f, yo) < M.calor.radio) && gy.termo < 0.5) aviso(v, 'Calor de la fumarola: minerales ricos, pero te quemas. Come rápido y sal.')
-    else if (p.acidos.some(a => dist(a, yo) < a.r) && gy.coraza < 0.5) aviso(v, 'Ácido: te está deshaciendo la membrana')
+  // OJO: se toman de v.cels (no de "vivas") para no perder a las que nacieron en este cuadro
+  const vivas2 = v.cels.filter(c => c.vivo)
+  choques(p, v, vivas2, dt)
+  v.cels = vivas2
+
+  // si tu célula muere, sigues en la hermana más cercana; la generación termina cuando muere todo tu linaje
+  if (!yo.vivo) {
+    const causa = yo.causa ?? 'Moriste'
+    v.muertes.push(causa); v.ruido.push('muerte')
+    const otra = vivas2.filter(c => c.lin === 0).sort((a, b) => dist(a, yo) - dist(b, yo))[0]
+    if (otra) { otra.yo = true; v.yo = otra; v.cuerpos++; aviso(v, `${causa}. Sigues en una hermana.`); narrar(p, v, 'clon') }
+    else { v.fin = v.cuerpos > 1 ? `${causa}. Era la última de tu linaje.` : causa; return }
   }
+  const y = v.yo
+  // lo que el narrador cuenta la primera vez que pasa
+  if (enTierra(y.z)) { aviso(v, '¡En la arena! Vuelve al agua (hacia el sur)'); narrar(p, v, 'tierra') }
+  else if (y.z < Z.superficie - 6) narrar(p, v, 'orilla')
+  else if (zona(y.z) === 'oscuro') narrar(p, v, 'oscuro')
+  if (enFrio(y.z)) narrar(p, v, 'frio')
+  if (v.msgT < -6) {
+    if (zona(y.z) === 'superficie' && gy.pigmento < 0.5 && y.z < Z.superficie - 4) aviso(v, 'El sol te quema')
+    else if (enFrio(y.z) && gy.abrigo < 0.5) aviso(v, 'Agua helada: te congelas')
+    else if (v.fum.some(f => f.estado !== 'apagada' && dist(f, y) < M.calor.radio) && gy.termo < 0.5) aviso(v, 'Calor de la fumarola: te quemas')
+    else if (p.acidos.some(a => dist(a, y) < a.r) && gy.coraza < 0.5) aviso(v, 'Ácido: te deshace la membrana')
+  }
+  // hábitos tuyos que dependen de los demás
+  const ry = radio(gy, y.e)
   for (const o of vivas2) if (!o.yo) {
-    const d = dist(o, yo)
-    if (d < ry + radio(p.lin[o.lin].genes, o.e) + 0.15 && yo.e < sy.emax * 0.5) v.yoHab.contacto += dt
+    const d = dist(o, y)
+    if (d < ry + radio(p.lin[o.lin].genes, o.e) + 0.15 && y.e < sy.emax * 0.5) v.yoHab.contacto += dt
     if (o.lin === 0 && d < 2.5) v.yoHab.cerca += dt
   }
+  if (gy.adhesion >= 0.3 && vivas2.filter(o => o.lin === 0 && dist(o, y) < 1.5).length >= 3) narrar(p, v, 'colonia')
   for (const c of vivas2) if (!c.yo && c.e < st[c.lin].emax * 0.5 && vivas2.some(o => o !== c && o.lin !== c.lin && dist(o, c) < 0.9)) v.hab[c.lin].contacto += dt
-  v.cels = vivas2
-  if (!v.fin && v.edad >= B.vida.segundos) v.fin = 'Tu célula terminó su ciclo'
+  if (v.edad >= B.vida.segundos) v.fin = 'Se acabó el tiempo de esta generación'
 }
