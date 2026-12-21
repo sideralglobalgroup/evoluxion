@@ -129,7 +129,17 @@ export function saltar(p: Partida, v: Vida) {
       temas.push(vive ? 'mutacion' : 'mutacion')
     }
     if (v.estres[0] >= 2) { causas.push(`${v.estres[0]} de tus hijas nacieron en lugares duros: allí se muta más, pero al azar.`); temas.push('estres') }
-    if (mias.length) { L0.pool = muestra(mias.map(c => ({ ...c.g })), 8); L0.genes = media(L0.pool) }
+    if (mias.length) {
+      L0.pool = muestra(mias.map(c => ({ ...c.g })), 8)
+      // pasan ~300 millones de años: lo nuevo que sobrevivió se esparce por el linaje. Si sirve para lo que viviste
+      // (o para no quedarte atrás de las demás), se esparce casi a todas; si no, solo a algunas.
+      const h = v.yoHab, sirve: Partial<Record<keyof Genes, boolean>> = { abrigo: h.frio > 8, pigmento: h.sol > 5, termo: h.calor > 4, coraza: h.acido > 4, clorofila: h.luz > 25, ocelo: h.luz > 25, flagelo: h.movido > 250, quimio: h.movido > 250, membrana: h.contacto > 5 || h.engullido > 0, adhesion: h.contacto > 5 || div > 3, respira: p.oxidado }
+      for (const k of claves(L0.genes)) {
+        const con = mias.filter(c => c.g[k] >= 0.05 && antes[k] < 0.05); if (!con.length) continue
+        for (const g of L0.pool) if (g[k] < 0.05 && Math.random() < (sirve[k] || v.presion ? 0.85 : 0.4)) g[k] = con[0].g[k]
+      }
+      L0.genes = media(L0.pool)
+    }
   }
 
   // rasgos que pasaron de una especie a otra (tragada sin digerir, o al rozarse)
@@ -217,7 +227,10 @@ export function saltar(p: Partida, v: Vida) {
   // tu próxima célula: una de las que heredaron, al azar. Se compara con la de ahora.
   const extinto = mias.length === 0
   if (extinto) { L0.extinta = true; L0.muere = p.gen; temas.unshift('extincion') }
-  const sig = { ...L0.pool[Math.floor(Math.random() * L0.pool.length)] }; p.sigYo = sig
+  // sigues en una descendiente al azar, aunque casi siempre en una de las que traen lo nuevo (son las que se esparcieron)
+  const nuevas = (g: Genes) => claves(g).filter(k => g[k] >= 0.05 && antes[k] < 0.05).length
+  const conNuevo = L0.pool.filter(g => nuevas(g) > 0)
+  const de = conNuevo.length && Math.random() < 0.8 ? conNuevo : L0.pool, sig = { ...de[Math.floor(Math.random() * de.length)] }; p.sigYo = sig
   const cuerpo: string[] = []
   // Lo que viviste no te cambia directo, pero sí cambia quién sobrevive (y el estrés hace que los genes se copien peor).
   const h = v.yoHab, vivido: Partial<Record<keyof Genes, string>> = {
@@ -228,9 +241,10 @@ export function saltar(p: Partida, v: Vida) {
     membrana: h.contacto > 5 ? 'Te rozaste una y otra vez con otras células' : '', boca: h.engullido > 0 ? 'Aprendiste a tragar a otras' : '',
     adhesion: h.contacto > 5 || h.divisiones > 3 ? 'Viviste rodeada de tus hermanas' : '', respira: p.oxidado ? 'El oxígeno llenó el agua donde vivías' : '',
   }
+  let nuevos = 0 // el primer cambio se cuenta largo; los demás, cortos
   for (const k of claves(sig)) {
     const a = antes[k], b = sig[k], por = vivido[k]
-    if (a < 0.05 && b >= 0.05) cuerpo.unshift(por
+    if (a < 0.05 && b >= 0.05) cuerpo.unshift(nuevos++ ? `Y además le salió ${CUERPO[k]}.` : por
       ? `¡Wow! ${por}. Eso estresó a tus células, copiaron peor sus genes… y a una de tus descendientes le salió ${CUERPO[k]}. Las que la tenían aguantaron mejor. Veamos a dónde nos lleva esto…`
       : v.presion ? `Las demás especies cambiaron a tu alrededor y tu linaje no podía quedarse atrás. A una de tus descendientes le salió ${CUERPO[k]}, y las que la tenían se defendieron mejor. Veamos a dónde nos lleva esto…`
       : `¡Algo raro! Al copiarse, un gen salió distinto: a tu descendiente le salió ${CUERPO[k]}. Nadie sabe todavía si sirve para algo. Veamos a dónde nos lleva esto…`)

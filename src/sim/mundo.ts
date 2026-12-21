@@ -97,12 +97,13 @@ const cel = (lin: number, x: number, z: number, e: number, g: Genes, yo = false)
 const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.15
 // Copiar los genes nunca es perfecto: cada hija nace un poco distinta, al azar. Bajo estrés se copia peor.
 // A veces aparece algo nuevo (cualquier cosa, sirva o no).
-export function mutar(g0: Genes, estres: boolean, nuevas = true): { g: Genes; nuevo?: keyof Genes } {
+export function mutar(g0: Genes, estres: boolean, nuevas = true, sesgo?: keyof Genes): { g: Genes; nuevo?: keyof Genes } {
   const g = { ...g0 }, M = B.mutacion, R = B.rangos as any
   for (const k of Object.keys(g) as (keyof Genes)[]) if (g[k] >= 0.05) { g[k] = Math.max(R[k][0], Math.min(R[k][1], g[k] + gauss() * (estres ? M.sigmaEstres : M.sigma))); if (k !== 'tamano' && g[k] < 0.05) g[k] = 0 }
   if (nuevas && Math.random() < (estres ? M.nuevaEstres : M.nueva)) {
     const faltan = (Object.keys(g) as (keyof Genes)[]).filter(k => g[k] < 0.05 && (k !== 'boca' || g.membrana >= 0.5))
-    if (faltan.includes('adhesion')) faltan.push('adhesion', 'adhesion', 'adhesion') // no separarse bien es de los cambios más fáciles: la vida lo inventó más de 25 veces
+    if (faltan.includes('adhesion')) faltan.push('adhesion', 'adhesion', 'adhesion')
+    if (sesgo && faltan.includes(sesgo)) faltan.push(sesgo, sesgo, sesgo, sesgo) // nacer en un lugar duro: lo que lo aguanta tiene más chance de quedarse // no separarse bien es de los cambios más fáciles: la vida lo inventó más de 25 veces
     const k = faltan[Math.floor(Math.random() * faltan.length)]; if (k) { g[k] = M.valorNuevo; return { g, nuevo: k } }
   }
   return { g }
@@ -212,7 +213,8 @@ function fusiones(p: Partida, v: Vida, dt: number) {
     const [g, c] = puedeFundir(p, y, o) || hermana ? [y, o] : puedeFundir(p, o, y) ? [o, y] : [null, null]
     if (!g || !c || rad(o) + rad(y) - dist(o, y) <= 0) { if (o.mengua && o.mengua < 1) o.mengua = Math.min(1, o.mengua + dt * 0.04); continue }
     const toque = rad(o) + rad(y) - dist(o, y), e0 = Math.max(1, c.e), q = Math.min(c.e, dt * (20 + 80 * toque) * (c === y ? 0.5 : 1))
-    c.e -= q; g.e = Math.min(st(g).emax, g.e + q * 0.9); c.mengua = (c.mengua ?? 1) * Math.sqrt(Math.max(0.01, c.e / e0))
+    c.e -= q; g.e = Math.min(st(g).emax, g.e + q * 0.9); if (g === y) v.yoHab.absorbido += q * 0.9 // cuenta para el reto de juntar energía
+    c.mengua = (c.mengua ?? 1) * Math.sqrt(Math.max(0.01, c.e / e0))
     if (g === y) { v.pulso = 0.12; if (Math.random() < dt * 6) v.ruido.push('comer') }
     if (c.mengua > 0.12 && c.e > 0.5) continue
     c.vivo = false
@@ -265,7 +267,7 @@ function partir(p: Partida, v: Vida, c: Cel) {
   // con pareja, la hija mezcla rasgo por rasgo lo de las dos madres
   const base = c.pareja ? mezclar(p, v, c, c.pareja) : c.g; c.pareja = undefined
   // en el primer capítulo todas son burbujas simples: lo nuevo (colas, sensores…) recién aparece después
-  const lugar = lugarEstres(p, v, c), m = mutar(base, !!lugar || (c.lin === 0 && v.presion), p.gen > 1), h = cel(c.lin, c.x + azar(-0.6, 0.6), c.z + azar(-0.6, 0.6), c.e, m.g)
+  const lugar = lugarEstres(p, v, c), m = mutar(base, !!lugar || (c.lin === 0 && v.presion), p.gen > 1, ({ acido: 'coraza', frio: 'abrigo', calor: 'termo', sol: 'pigmento' } as Record<string, keyof Genes>)[lugar]), h = cel(c.lin, c.x + azar(-0.6, 0.6), c.z + azar(-0.6, 0.6), c.e, m.g)
   v.cels.push(h); v.todas[c.lin].push(m.g)
   if (lugar) v.estres[c.lin]++
   if (m.nuevo) { v.novedades.push({ lin: c.lin, gen: m.nuevo, id: h.id }); if (c.yo) { aviso(v, `¡Tu hija nació distinta: con ${CUERPO[m.nuevo]}!`); narrar(p, v, 'mutante') } }
@@ -343,8 +345,8 @@ function decidir(p: Partida, v: Vida, c: Cel, vivas: Cel[], dt: number) {
   mover(c, vel, dt); v.hab[c.lin].movido += vel * dt
   c.e -= s.gasto * dt * 0.8
   if (c.lin !== 0 && c.e >= s.emax * 0.85) dividir(p, v, c)
-  // tus hermanas también ayudan: se dividen solas, pero más lento que tú y solo bien comidas y a salvo
-  else if (c.lin === 0 && c.e >= s.emax * 0.9 && !lugarEstres(p, v, c) && Math.random() < dt * 0.08) dividir(p, v, c)
+  // tus hermanas se reproducen solas igual que las otras especies (solo esperan a estar a salvo): el linaje no depende solo de ti
+  else if (c.lin === 0 && c.e >= s.emax * 0.8 && !lugarEstres(p, v, c) && Math.random() < dt * 0.6) dividir(p, v, c)
 }
 
 // Desde el capítulo 3 las células ya pueden juntarse: si al dividirte tocas a una hermana, se mezclan.

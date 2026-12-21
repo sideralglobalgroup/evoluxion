@@ -160,8 +160,8 @@
  "mutacion": {
   "sigma": 0.08,
   "sigmaEstres": 0.16,
-  "nueva": 0.06,
-  "nuevaEstres": 0.25,
+  "nueva": 0.15,
+  "nuevaEstres": 0.35,
   "valorNuevo": 0.4
  },
  "simbiosis": {
