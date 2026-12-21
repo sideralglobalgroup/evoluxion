@@ -130,7 +130,7 @@ export function saltar(p: Partida, v: Vida) {
     }
     if (v.estres[0] >= 2) { causas.push(`${v.estres[0]} de tus hijas nacieron en lugares duros: allí se muta más, pero al azar.`); temas.push('estres') }
     if (mias.length) {
-      L0.pool = muestra(mias.map(c => ({ ...c.g })), 8)
+      L0.pool = muestra(mias.map(c => ({ ...c.g })), 20)
       // pasan ~300 millones de años: lo nuevo que sobrevivió se esparce por el linaje. Si sirve para lo que viviste
       // (o para no quedarte atrás de las demás), se esparce casi a todas; si no, solo a algunas.
       const h = v.yoHab, sirve: Partial<Record<keyof Genes, boolean>> = { abrigo: h.frio > 8, pigmento: h.sol > 5, termo: h.calor > 4, coraza: h.acido > 4, clorofila: h.luz > 25, ocelo: h.luz > 25, flagelo: h.movido > 250, quimio: h.movido > 250, membrana: h.contacto > 5 || h.engullido > 0, adhesion: h.contacto > 5 || div > 3, respira: p.oxidado }
@@ -170,7 +170,7 @@ export function saltar(p: Partida, v: Vida) {
     else { const s = seleccion([antesL], L.pool); if (s && Math.abs(s.d) > 0.08) notas.push(`Entre las ${L.plural} sobrevivieron más las de ${s.gen === 'tamano' && s.d < 0 ? 'cuerpos más chicos' : MAS[s.gen]}.`) }
   })
   eco.push(...notas.sort(() => Math.random() - 0.5).slice(0, 2))
-  L0.n = Math.max(4, Math.min(8, mias.length)) + (v.premio ? 3 : 0)
+  L0.n = Math.max(4, Math.min(20, mias.length)) + (v.premio ? 3 : 0) // mismas reglas que las demás especies
   if (v.premio) causas.push('Cumpliste el reto: tu linaje prosperó y empieza con más células.')
 
   // el caos llega: desde la generación 2, a algunas de una especie les aparece por azar la membrana para tragar

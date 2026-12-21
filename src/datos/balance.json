@@ -8,7 +8,7 @@
  },
  "mundo": {
   "tam": 80,
-  "clones": 4,
+  "clones": 8,
   "porLinaje": 8,
   "maxPorLinaje": 120,
   "rocas": 28,

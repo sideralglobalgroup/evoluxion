@@ -424,7 +424,7 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
   const fr = Math.max(0, 1 - 1.3 * dt); yo.vx *= fr; yo.vz *= fr
   const rap = Math.hypot(yo.vx, yo.vz); if (rap > tope && v.moviendo) { yo.vx *= tope / rap; yo.vz *= tope / rap }
   yo.x = Math.max(-T, Math.min(T, yo.x + yo.vx * dt)); yo.z = Math.max(Math.min(yo.z, Z.orilla), Math.min(T, yo.z + yo.vz * dt)); v.yoHab.movido += rap * dt
-  yo.e -= sy.gasto * (sprint ? B.vida.multSprint : v.moviendo ? 1 : 0.5) * dt
+  yo.e -= sy.gasto * (sprint ? B.vida.multSprint : v.moviendo ? 1 : 0.5) * 0.8 * dt // mismo gasto que las demás
   if (ent.dividir) {
     if (yo.gesta > 0) { /* ya se nota: te estiras */ }
     else if (yo.e < sy.emax * 0.6) aviso(v, 'Te falta energía para dividirte')
