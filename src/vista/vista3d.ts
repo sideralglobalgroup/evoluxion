@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import B from '../datos/balance.json'
 import type { Pieza } from '../sim/cuerpo'
-import { rad, st, esCuerpo, planoLin, claveLin, recetaSim, nDe, rondas, U, radio, fondoY, parejaDe, type Partida, type Vida, type Cel } from '../sim/mundo'
+import { rad, st, esCuerpo, planoLin, planoDe, claveDe, simDe, nDe, rondas, U, radio, fondoY, parejaDe, type Partida, type Vida, type Cel } from '../sim/mundo'
 
 const AGUA = 0x0d4a6e, VERDE = new THREE.Color(0x3cbf4a), OSCURO = new THREE.Color(0x3a2410), VIRUS = new THREE.Color(0xb040ff)
 const lam = (c: number, o: object = {}) => new THREE.MeshLambertMaterial({ color: c, ...o })
@@ -144,8 +144,8 @@ export class Vista {
       let o = this.mallas.get(c.id)
       if (esCuerpo(c) || (c.pegadas && planoLin(c.lin).length)) {
         // el cuerpo (o la colonia) se rearma cada vez que le crece una célula: se ve crecer en vivo
-        const n = esCuerpo(c) ? nDe(c) : c.pegadas! + 1, ronda = esCuerpo(c) ? Math.floor(rondas(c)) : 0, clave = `${claveLin(c.lin)}:${n}:${ronda}:${c.yo}`, sim = recetaSim(c.lin)
-        if (!o || o.userData.clave !== clave) { if (o) this.esc.remove(o); o = this.cuerpo(planoLin(c.lin), n, p.lin[c.lin].color, clave, ronda, c.yo); this.mallas.set(c.id, o); this.esc.add(o) }
+        const n = esCuerpo(c) ? nDe(c) : c.pegadas! + 1, ronda = esCuerpo(c) ? Math.floor(rondas(c)) : 0, clave = `${claveDe(c)}:${n}:${ronda}:${c.yo}`, sim = simDe(c)
+        if (!o || o.userData.clave !== clave) { if (o) this.esc.remove(o); o = this.cuerpo(planoDe(c), n, p.lin[c.lin].color, clave, ronda, c.yo); this.mallas.set(c.id, o); this.esc.add(o) }
         o.position.set(c.x, fondoY(c.z) + 0.15, c.z); o.rotation.y = c.dir; o.scale.setScalar(U * (1 + 0.02 * rondas(c)) * (c.mengua ?? 1) * (c.yo ? 1 + v.pulso : 1) * (c.gesta > 0 ? 1 + 0.25 * (1 - c.gesta / B.vida.gestacion) : 1))
         for (const m of o.children) { const b = m.userData.base as number[] | undefined; if (!b) continue
           if (b[3]) m.position.y = b[1] + Math.abs(Math.sin(t * 8 + b[2] + (b[0] > 0 ? 0 : 1.6))) * 0.5 // las patas pisan

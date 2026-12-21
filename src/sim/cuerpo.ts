@@ -133,3 +133,26 @@ export function mutarReceta(r0: Receta, sesgo: Sesgo, veces: number): { r: Recet
   }
   return { r, txt, que }
 }
+
+// Con pareja: la hija toma cada parte de la receta de una de las dos madres, al azar.
+export function mezclarRecetas(a: Receta, b: Receta): Receta {
+  const de = <T>(x: T, y: T) => (Math.random() < 0.5 ? x : y)
+  const base = de(a, b), otra = base === a ? b : a, r: Receta = JSON.parse(JSON.stringify(base))
+  for (let i = 0; i < r.seg; i++) { if (i < otra.seg && Math.random() < 0.5) { r.ap[i] = otra.ap[i]; r.tam[i] = otra.tam[i] } }
+  r.piel = de(a.piel, b.piel); r.frente = de(a.frente, b.frente); r.interior = de(a.interior, b.interior)
+  return r
+}
+
+// Qué cambió entre dos recetas, dicho en simple (para contar lo que la selección dejó).
+export function diferencias(a: Receta, b: Receta): string[] {
+  const t: string[] = [], AP: Record<Ap, string> = { nada: '', cilio: 'pelitos que reman', cola: 'una cola', aleta: 'aletas', pata: 'un par de patas', pinza: 'pinzas' }
+  if (b.seg > a.seg) t.push('tenían el cuerpo más largo, con un trozo más'); else if (b.seg < a.seg) t.push('tenían el cuerpo más corto')
+  const ga = new Set(a.ap), gb = new Set(b.ap)
+  for (const x of gb) if (x !== 'nada' && !ga.has(x)) t.push(`tenían ${AP[x]}`)
+  for (const x of ga) if (x !== 'nada' && !gb.has(x)) t.push(`ya no tenían ${AP[x]}`)
+  if (a.piel !== b.piel) t.push(b.piel === 'dura' ? 'tenían la piel dura, como coraza' : b.piel === 'espinas' ? 'tenían espinas' : 'tenían la piel blanda')
+  if (a.frente !== b.frente) t.push(b.frente === 'nada' ? 'ya no tenían nada adelante' : `tenían ${b.frente === 'ojo' ? 'ojos' : b.frente === 'boca' ? 'boca' : b.frente === 'antena' ? 'antenas' : 'ojos y boca'} adelante`)
+  if (a.interior !== b.interior) t.push(b.interior === 'verde' ? 'tenían células verdes que comen luz' : b.interior === 'reserva' ? 'guardaban grasa de reserva' : b.interior === 'veneno' ? 'tenían veneno' : 'tenían el interior común')
+  if (a.sim !== b.sim) t.push('tenían el cuerpo ordenado de otra forma')
+  return t
+}
