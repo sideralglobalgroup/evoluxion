@@ -3,9 +3,9 @@
 import B from '../datos/balance.json'
 
 export type Genes = { tamano: number; flagelo: number; quimio: number; clorofila: number; ocelo: number; membrana: number; boca: number; adhesion: number; pigmento: number; termo: number; abrigo: number; coraza: number; respira: number }
-export type Habitos = { absorbido: number; movido: number; luz: number; contacto: number; engullido: number; cerca: number; murio: number; hambre: number; divisiones: number; sol: number; calor: number; quemada: number; frio: number; acido: number }
+export type Habitos = { absorbido: number; movido: number; luz: number; contacto: number; engullido: number; cerca: number; murio: number; hambre: number; divisiones: number; sexo: number; sol: number; calor: number; quemada: number; frio: number; acido: number }
 export type Linaje = { nombre: string; plural: string; color: number; genes: Genes; n: number; extinta: boolean; casa: number; nace: number; padre: number; muere: number; pool: Genes[] }
-export type Cel = { id: number; lin: number; x: number; z: number; dir: number; e: number; cd: number; yo: boolean; vivo: boolean; causa?: string; ck?: string; virus?: number; meta?: Nutriente; gesta: number; g: Genes }
+export type Cel = { id: number; lin: number; x: number; z: number; dir: number; e: number; cd: number; yo: boolean; vivo: boolean; causa?: string; ck?: string; virus?: number; pareja?: Genes; meta?: Nutriente; gesta: number; g: Genes }
 export type Nutriente = { x: number; z: number; vx: number; vz: number; t: number }
 export type Resto = { id: number; x: number; z: number; t: number; n: number }
 export type Fumarola = { x: number; z: number; estado: 'quieta' | 'aviso' | 'erupcion' | 'apagada'; t: number }
@@ -16,7 +16,7 @@ export type Ambiente = { fum: [number, number][]; frioZ: number; luz: number; ol
 // Un rasgo que pasó de una especie a otra (tragada sin digerir, o por intercambio al rozarse).
 export type Prestamo = { lin: number; de: number; gen: keyof Genes; como: 'tragada' | 'roce' }
 
-export const hab0 = (): Habitos => ({ absorbido: 0, movido: 0, luz: 0, contacto: 0, engullido: 0, cerca: 0, murio: 0, hambre: 0, divisiones: 0, sol: 0, calor: 0, quemada: 0, frio: 0, acido: 0 })
+export const hab0 = (): Habitos => ({ absorbido: 0, movido: 0, luz: 0, contacto: 0, engullido: 0, cerca: 0, murio: 0, hambre: 0, divisiones: 0, sexo: 0, sol: 0, calor: 0, quemada: 0, frio: 0, acido: 0 })
 
 let sig = 1
 export const azar = (a: number, b: number) => a + Math.random() * (b - a)
@@ -92,6 +92,14 @@ export function mutar(g0: Genes, estres: boolean): { g: Genes; nuevo?: keyof Gen
 }
 // Cómo se ve cada rasgo, dicho corto.
 export const CUERPO: Record<keyof Genes, string> = { tamano: 'otro tamaño', flagelo: 'una cola', quimio: 'antenas para oler', clorofila: 'color verde que come luz', ocelo: 'un ojo rojo', membrana: 'una piel que se estira para tragar', boca: 'una boca', adhesion: 'piel pegajosa', pigmento: 'piel oscura contra el sol', termo: 'un brillo rojo que aguanta el calor', abrigo: 'escarcha que aguanta el frío', coraza: 'una pared dura', respira: 'puntos naranjos que usan oxígeno' }
+// Al irse, a veces el virus deja en la célula un gen que robó de su anterior víctima.
+function regalo(p: Partida, v: Vida, c: Cel) {
+  if (!v.dona || v.dona.lin === c.lin || Math.random() > 0.4) return
+  const dona = v.dona.g, opc = (Object.keys(dona) as (keyof Genes)[]).filter(k => k !== 'tamano' && dona[k] >= 0.15 && c.g[k] < 0.05 && (k !== 'boca' || c.g.membrana >= 0.5))
+  const k = opc[Math.floor(Math.random() * opc.length)]; if (!k) return
+  c.g[k] = 0.35; v.regalos.push({ lin: c.lin, gen: k, de: v.dona.lin })
+  if (c.yo) { aviso(v, `El virus te dejó algo: ${CUERPO[k]}`); narrar(p, v, 'regalo') }
+}
 const ponCausa = (c: Cel, t: string, k: string) => { if (!c.causa) { c.causa = t; c.ck = k } }
 
 export function nuevaVida(p: Partida) {
@@ -113,7 +121,7 @@ export function nuevaVida(p: Partida) {
     cuerpos: 1, muertes: [] as string[], estres: p.lin.map(() => 0), bajas: p.lin.map(() => ({} as Record<string, number>)),
     todas: p.lin.map((_, k) => cels.filter(c => c.lin === k).map(c => c.g)), novedades: [] as { lin: number; gen: keyof Genes; id: number }[], prestamos: [] as Prestamo[], narra: '', narraT: 0,
     yoHab: hab0(), hab: p.lin.map(hab0),
-    blanco: null as Genes | null, dia: 1, virusT: amb.virus ? azar(15, 35) : -1,
+    blanco: null as Genes | null, dona: null as { g: Genes; lin: number } | null, regalos: [] as { lin: number; gen: keyof Genes; de: number }[], pulso: 0, dia: 1, virusT: amb.virus ? azar(15, 35) : -1,
     ruido: [] as string[], // sonidos que ocurrieron este cuadro (el audio los lee)
   }
 }
@@ -134,6 +142,8 @@ const FRASES: Record<string, string> = {
   colonia: 'Algunas hermanas ya no se separan. Juntas, aguantan más.',
   noche: 'Cae la noche. Sin sol, la orilla deja de quemar… y el verde deja de comer.',
   virus: 'Algo invisible pasa de célula en célula. Mata más a las que se parecen.',
+  pareja: 'Por primera vez, dos células se juntan y mezclan lo que son. Sus hijas no se parecen del todo a ninguna.',
+  regalo: 'El virus se fue, pero dejó algo escondido en tus genes. Algo que robó de otra especie.',
   mutante: 'Una hija nace distinta. Nadie lo eligió: fue un error al copiarse.',
   oxigeno: 'El agua ya no es la misma. El oxígeno quema por dentro a quien no sabe usarlo.',
 }
@@ -177,10 +187,18 @@ function dividir(p: Partida, v: Vida, c: Cel) {
   c.gesta = B.vida.gestacion
   return true
 }
+function mezclar(p: Partida, v: Vida, c: Cel, o: Genes): Genes {
+  const g = { ...c.g }, nuevos: (keyof Genes)[] = []
+  for (const k of Object.keys(g) as (keyof Genes)[]) if (Math.random() < 0.5) { if (g[k] < 0.05 && o[k] >= 0.05) nuevos.push(k); g[k] = o[k] }
+  if (c.yo && nuevos.length) aviso(v, `Tu hija heredó de tu pareja: ${nuevos.map(k => CUERPO[k]).join(', ')}`)
+  return g
+}
 function partir(p: Partida, v: Vida, c: Cel) {
   if (c.e < stats(c.g).emax * 0.3) { if (c.yo) aviso(v, 'La división falló: no te alcanzó la energía'); return }
   c.e *= 0.5
-  const lugar = lugarEstres(p, v, c), m = mutar(c.g, !!lugar), h = cel(c.lin, c.x + azar(-0.6, 0.6), c.z + azar(-0.6, 0.6), c.e, m.g)
+  // con pareja, la hija mezcla rasgo por rasgo lo de las dos madres
+  const base = c.pareja ? mezclar(p, v, c, c.pareja) : c.g; c.pareja = undefined
+  const lugar = lugarEstres(p, v, c), m = mutar(base, !!lugar), h = cel(c.lin, c.x + azar(-0.6, 0.6), c.z + azar(-0.6, 0.6), c.e, m.g)
   v.cels.push(h); v.todas[c.lin].push(m.g)
   if (lugar) v.estres[c.lin]++
   if (m.nuevo) { v.novedades.push({ lin: c.lin, gen: m.nuevo, id: h.id }); if (c.yo) { aviso(v, `¡Tu hija nació distinta: con ${CUERPO[m.nuevo]}!`); narrar(p, v, 'mutante') } }
@@ -260,9 +278,15 @@ function decidir(p: Partida, v: Vida, c: Cel, vivas: Cel[], dt: number) {
   if (c.lin !== 0 && c.e >= s.emax * 0.85) dividir(p, v, c) // tus hermanas no se dividen solas: eso lo decides tú
 }
 
+// Desde el capítulo 3 las células ya pueden juntarse: si al dividirte tocas a una hermana, se mezclan.
+export function parejaDe(p: Partida, v: Vida) {
+  if (p.gen < 3) return undefined
+  const yo = v.yo, r = radio(yo.g, yo.e)
+  return v.cels.find(o => o.vivo && !o.yo && o.lin === 0 && o.gesta <= 0 && dist(o, yo) < r + radio(o.g, o.e) + 0.4)
+}
 export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z: number; sprint: boolean; comer: boolean; dividir: boolean }) {
   if (v.fin) return
-  v.reloj += dt; v.edad += dt; v.msgT -= dt; v.narraT -= dt; v.ruido = []
+  v.reloj += dt; v.edad += dt; v.pulso = Math.max(0, v.pulso - dt); v.msgT -= dt; v.narraT -= dt; v.ruido = []
   narrar(p, v, 'inicio')
   // día y noche: de noche la orilla no quema, pero tampoco hay luz para comer
   v.dia = Math.max(0.12, 0.55 + 0.55 * Math.sin(v.edad * Math.PI * 2 / 80)); dia = v.dia
@@ -308,7 +332,11 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
   if (ent.dividir) {
     if (yo.gesta > 0) aviso(v, 'Ya te estás dividiendo')
     else if (yo.e < sy.emax * 0.6) aviso(v, 'Te falta energía para dividirte')
-    else if (dividir(p, v, yo)) aviso(v, enFrio(yo.z) ? 'Empiezas a dividirte… en el frío todo va lento' : 'Empiezas a dividirte…')
+    else {
+      const par = parejaDe(p, v)
+      if (par && dividir(p, v, yo)) { yo.pareja = { ...par.g }; par.e *= 0.8; v.yoHab.sexo++; aviso(v, 'Te juntas con una hermana: tu hija mezclará lo de las dos'); narrar(p, v, 'pareja') }
+      else if (dividir(p, v, yo)) aviso(v, enFrio(yo.z) ? 'Empiezas a dividirte… en el frío todo va lento' : 'Empiezas a dividirte…')
+    }
   }
   if (ent.comer && yo.cd <= 0) {
     yo.cd = 0.5
@@ -325,12 +353,12 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
     if (!c.vivo) continue
     const g = c.g, s = stats(g), h = c.yo ? v.yoHab : v.hab[c.lin], r = radio(g, c.e)
     c.cd -= dt
-    if (c.virus && c.virus > 0) { c.virus -= dt; c.e -= 1.8 * dt; if (c.virus <= 0) c.virus = -1; if (c.e <= 0) ponCausa(c, 'Un virus te mató', 'virus') }
+    if (c.virus && c.virus > 0) { c.virus -= dt; c.e -= 1.8 * dt; if (c.virus <= 0) { c.virus = -1; regalo(p, v, c) } if (c.e <= 0) ponCausa(c, 'Un virus te mató', 'virus') }
     if (!c.yo) decidir(p, v, c, vivas, dt)
     if (c.gesta > 0) { c.e -= 0.6 * dt; c.gesta -= dt * ritmoGesta(p, v, c); if (c.gesta <= 0) { c.gesta = 0; partir(p, v, c) } }
     for (const n of v.nut) if (n.t < 1e9 && dist(n, c) < r + 0.35) {
       n.t = 1e9; const val = M.nutriente * (enFrio(n.z) ? M.frio.rico : p.acidos.some(a => dist(a, n) < a.r) ? M.acido.rico : v.fum.some(f => f.estado !== 'apagada' && dist(f, n) < M.calor.radio) ? M.calor.rico : 1) * (p.oxidado ? 1 + g.respira : 1) // con oxígeno, quien sabe usarlo saca mucho más de la misma comida
-      c.e += val; h.absorbido += val; if (c.yo) v.ruido.push('comer')
+      c.e += val; h.absorbido += val; if (c.yo) { v.ruido.push('comer'); v.pulso = 0.18 }
     }
     const L = luzEn(c.z)
     c.e += s.luz * 1.5 * L * L * dt; h.luz += L * L * dt
@@ -357,6 +385,7 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
   if (v.virusT > 0 && (v.virusT -= dt) <= 0) {
     const L = Math.random() < 0.5 ? 0 : 1 + Math.floor(Math.random() * (p.lin.length - 1)), suyas = vivas2.filter(c => c.lin === L)
     v.blanco = suyas[0]?.g ?? null; for (const c of suyas.slice(0, 2)) c.virus = 10
+    const otra = vivas2.filter(c => c.lin !== L); const d = otra[Math.floor(Math.random() * otra.length)]; v.dona = d ? { g: { ...d.g }, lin: d.lin } : null // el virus viene de otra especie, y trae pedazos de ella
     if (v.blanco) narrar(p, v, 'virus')
   }
   if (v.blanco) for (const a of vivas2) if (a.virus && a.virus > 0) for (const b of vivas2) {

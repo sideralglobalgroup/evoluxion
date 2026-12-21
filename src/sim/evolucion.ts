@@ -47,6 +47,8 @@ function seleccion(todas: Genes[], vivas: Genes[]) {
 
 // Datos reales, uno por etapa: se prefiere el que tenga que ver con lo que acaba de pasar.
 const DATOS: Record<string, string> = {
+  sexo: 'El sexo apareció hace más de mil millones de años. Mezclar genes hace hijas variadas: más difíciles de matar para un virus.',
+  virusgen: 'Cerca del 8% de tus genes son restos de virus antiguos. Uno de ellos ayuda a formar la placenta.',
   virus: 'Los virus se esparcen mejor entre seres idénticos. Por eso un cultivo de clones puede morir entero por una sola plaga.',
   noche: 'Las primeras células verdes vivían al ritmo del día: comían luz de día y se defendían de noche.',
   seleccion: 'Darwin lo llamó selección natural: no gana la más fuerte, gana la que deja hijas.',
@@ -108,6 +110,9 @@ export function saltar(p: Partida, v: Vida) {
       if (sel) temas.push('deriva')
     }
     if (top === 'sol') temas.push('sol')
+    if (v.yoHab.sexo) { causas.push(`Te juntaste ${v.yoHab.sexo === 1 ? 'una vez' : `${v.yoHab.sexo} veces`} con una hermana: esas hijas mezclaron lo de dos madres.`); temas.unshift('sexo') }
+    const rg = v.regalos.find(x => x.lin === 0 && mias.some(c => c.g[x.gen] >= 0.05))
+    if (rg) { causas.push(`Un virus le dejó a una de tus células ${DOC[rg.gen]}, robado de ${rg.de === 0 ? 'tu propio linaje' : 'las ' + p.lin[rg.de].plural}. Ahora es parte de tu linaje.`); temas.unshift('virusgen') }
     if (v.bajas[0].virus) { causas.push(`El virus mató a ${v.bajas[0].virus}. Se contagiaba entre las que se parecían: las más distintas resistieron.`); temas.unshift('virus') }
     const nov = v.novedades.find(n => n.lin === 0)
     if (nov) {

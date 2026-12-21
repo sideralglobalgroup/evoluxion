@@ -1,7 +1,7 @@
 // Dibujo 3D simple de la sopa primitiva. Solo lee el estado; nunca cambia las reglas.
 import * as THREE from 'three'
 import B from '../datos/balance.json'
-import { radio, stats, fondoY, type Partida, type Vida, type Cel } from '../sim/mundo'
+import { radio, stats, fondoY, parejaDe, type Partida, type Vida, type Cel } from '../sim/mundo'
 
 const AGUA = 0x0d4a6e, VERDE = new THREE.Color(0x3cbf4a), OSCURO = new THREE.Color(0x3a2410), VIRUS = new THREE.Color(0xb040ff)
 const lam = (c: number, o: object = {}) => new THREE.MeshLambertMaterial({ color: c, ...o })
@@ -31,6 +31,9 @@ export class Vista {
   nutLejos = new THREE.InstancedMesh(this.geo.nut, new THREE.MeshBasicMaterial({ color: 0xfff0a0 }), 700)
   nutSentidos = new THREE.InstancedMesh(this.geo.nut, new THREE.MeshBasicMaterial({ color: 0xffe060, fog: false }), 700)
   anillo = new THREE.Mesh(new THREE.RingGeometry(1, 1.15, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, depthTest: false, transparent: true, opacity: 0.9 }))
+  pareja = new THREE.Mesh(new THREE.RingGeometry(1, 1.12, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff7ad0, fog: false, depthTest: false, transparent: true, opacity: 0.9 }))
+  zoom = 1
+  ray = new THREE.Raycaster()
   mt = new THREE.Matrix4()
   brasas: THREE.Mesh[] = []
   acidos: THREE.Mesh[] = []
@@ -46,7 +49,8 @@ export class Vista {
     this.esc.add(this.hemi)
     const sol = new THREE.DirectionalLight(0xffffff, 1.1); sol.position.set(10, 30, -20); this.esc.add(sol)
     this.anillo.renderOrder = 999
-    this.esc.add(this.fijo, this.nutLejos, this.nutSentidos, this.anillo)
+    this.pareja.renderOrder = 998
+    this.esc.add(this.fijo, this.nutLejos, this.nutSentidos, this.anillo, this.pareja)
     new ResizeObserver(() => { const w = el.clientWidth, h = el.clientHeight; this.r.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix() }).observe(el)
   }
 
@@ -79,6 +83,12 @@ export class Vista {
     for (const o of p.rocas) { const m = new THREE.Mesh(rg, mr); m.position.set(o.x, fondoY(o.z) - 0.2, o.z); m.scale.set(o.r, o.r * 0.7, o.r); m.rotation.y = o.id; this.fijo.add(m) }
   }
 
+  // Dónde cae el mouse en el fondo, a la altura de tu célula.
+  apuntar(nx: number, ny: number, y: number) {
+    this.ray.setFromCamera(new THREE.Vector2(nx, ny), this.cam)
+    const p = new THREE.Vector3(); return this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), p) ? p : null
+  }
+
   limpiar() { for (const o of [...this.mallas.values(), ...this.restos.values()]) this.esc.remove(o); this.mallas.clear(); this.restos.clear() }
 
   celda(c: Cel) {
@@ -104,7 +114,7 @@ export class Vista {
       let o = this.mallas.get(c.id)
       if (!o) { o = this.celda(c); this.mallas.set(c.id, o); this.esc.add(o) }
       const g = c.g, r = radio(g, c.e), q = (n: string) => o!.getObjectByName(n)!, todos = (n: string, f: (m: THREE.Object3D) => void) => o!.children.forEach(m => m.name === n && f(m))
-      o.position.set(c.x, fondoY(c.z) + 0.2 + Math.sin(t * 1.5 + c.id) * 0.05, c.z); o.rotation.y = c.dir; o.scale.setScalar(r); if (c.gesta > 0) { const k = 1 - c.gesta / B.vida.gestacion; o.scale.set(r * (1 + 0.6 * k), r * (1 - 0.15 * k), r * (1 - 0.1 * k)) }
+      o.position.set(c.x, fondoY(c.z) + 0.2 + Math.sin(t * 1.5 + c.id) * 0.05, c.z); o.rotation.y = c.dir; o.scale.setScalar(r * (c.yo ? 1 + v.pulso : 1)); if (c.gesta > 0) { const k = 1 - c.gesta / B.vida.gestacion; o.scale.set(r * (1 + 0.6 * k), r * (1 - 0.15 * k), r * (1 - 0.1 * k)) }
       const piel = q('cuerpo') as THREE.Mesh; (piel.material as THREE.MeshLambertMaterial).color.setHex(p.lin[c.lin].color).lerp(VERDE, Math.min(1, g.clorofila * 1.6)).lerp(OSCURO, Math.min(0.75, g.pigmento * 1.2))
       if (c.virus && c.virus > 0) (piel.material as THREE.MeshLambertMaterial).color.lerp(VIRUS, 0.5 + 0.3 * Math.sin(t * 8))
       todos('antena', a => { a.visible = g.quimio >= 0.1; a.scale.set(1.5, 1.5, 0.9 + 1.2 * g.quimio) }); todos('mito', m => { m.visible = g.respira >= 0.1; m.scale.setScalar(1 + g.respira) })
@@ -133,6 +143,9 @@ export class Vista {
     this.nutLejos.count = a; this.nutSentidos.count = b
     this.nutLejos.instanceMatrix.needsUpdate = this.nutSentidos.instanceMatrix.needsUpdate = true
     const ry = radio(yo.g, yo.e); this.anillo.position.set(yo.x, fondoY(yo.z) - 0.3, yo.z); this.anillo.scale.setScalar(ry * 1.8 + 0.4)
+    // una hermana que estás tocando: si te divides ahora, se mezclan
+    const par = parejaDe(p, v); this.pareja.visible = !!par
+    if (par) { this.pareja.position.set(par.x, fondoY(par.z) - 0.3, par.z); this.pareja.scale.setScalar(radio(par.g, par.e) * 1.8 + 0.3) }
     v.fum.forEach((f, i) => {
       const b = this.brasas[i], ch = this.chorros[i]; if (!b) return
       const m = b.material as THREE.MeshBasicMaterial
@@ -146,7 +159,7 @@ export class Vista {
     const fondoCol = this.claro.clone().lerp(this.oscuro, hondo); (this.esc.background as THREE.Color).copy(fondoCol); this.esc.fog!.color.copy(fondoCol)
     this.hemi.intensity = 1.8 - 1.3 * hondo
     const fog = this.esc.fog as THREE.Fog; fog.near = 17; fog.far = 24 + sy.vision * 1.2
-    const lejos = primerPlano ? 0.35 : 1
+    const lejos = primerPlano ? 0.35 : this.zoom
     this.cam.position.lerp(new THREE.Vector3(yo.x, yy + 9 * lejos + 1, yo.z + 6 * lejos + 1.5), primerPlano ? 0.08 : 0.15)
     this.cam.lookAt(yo.x, yy + 0.2, yo.z)
     this.r.render(this.esc, this.cam)

@@ -14,6 +14,22 @@ addEventListener('keyup', e => teclas.delete(e.code))
 addEventListener('pointerdown', () => encender())
 const vista = new Vista($('mar'))
 
+// Mouse: la célula nada hacia donde apuntas; clic izquierdo traga, clic derecho (mantenido) va rápido, la rueda acerca o aleja.
+const raton = { nx: 0, ny: 0, activo: false, rapido: false }
+const lienzo = $('mar')
+lienzo.addEventListener('mousemove', e => { const r = lienzo.getBoundingClientRect(); raton.nx = (e.clientX - r.left) / r.width * 2 - 1; raton.ny = -((e.clientY - r.top) / r.height) * 2 + 1; raton.activo = true })
+lienzo.addEventListener('mouseleave', () => raton.activo = false)
+lienzo.addEventListener('mousedown', e => { encender(); if (e.button === 0) comer = true; if (e.button === 2) raton.rapido = true })
+addEventListener('mouseup', e => { if (e.button === 2) raton.rapido = false })
+lienzo.addEventListener('contextmenu', e => e.preventDefault())
+lienzo.addEventListener('wheel', e => { e.preventDefault(); vista.zoom = Math.max(0.5, Math.min(2.2, vista.zoom * (e.deltaY > 0 ? 1.1 : 0.9))) }, { passive: false })
+function haciaRaton(): [number, number] {
+  if (!raton.activo || matchMedia('(pointer: coarse)').matches) return [0, 0]
+  const w = vista.apuntar(raton.nx, raton.ny, fondoY(v.yo.z) + 0.2); if (!w) return [0, 0]
+  const dx = w.x - v.yo.x, dz = w.z - v.yo.z, d = Math.hypot(dx, dz)
+  return d < 0.7 ? [0, 0] : [dx / d, dz / d]
+}
+
 // Controles táctiles: solo aparecen en celular o tablet. En el PC se juega con teclado.
 const joy = { x: 0, z: 0 }
 if (matchMedia('(pointer: coarse)').matches) {
@@ -96,7 +112,9 @@ function iniciar(d: any) {
     if (modo === 'jugar') {
       const k = (c: string) => teclas.has(c) ? 1 : 0
       const jm = Math.hypot(joy.x, joy.z) > 0.25
-      actualizar(p, v, dt, { x: k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft') + (jm ? joy.x : 0), z: k('KeyS') + k('ArrowDown') - k('KeyW') - k('ArrowUp') + (jm ? joy.z : 0), sprint: teclas.has('ShiftLeft') || teclas.has('ShiftRight') || Math.hypot(joy.x, joy.z) > 0.95, comer, dividir })
+      let mx = k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft') + (jm ? joy.x : 0), mz = k('KeyS') + k('ArrowDown') - k('KeyW') - k('ArrowUp') + (jm ? joy.z : 0)
+      if (!mx && !mz) [mx, mz] = haciaRaton() // sin teclas, manda el mouse
+      actualizar(p, v, dt, { x: mx, z: mz, sprint: teclas.has('ShiftLeft') || teclas.has('ShiftRight') || raton.rapido || Math.hypot(joy.x, joy.z) > 0.95, comer, dividir })
       comer = dividir = false
       for (const s of v.ruido) sonar(s)
       ambiente(Math.min(1, Math.max(0, -fondoY(v.yo.z) / 18)))
