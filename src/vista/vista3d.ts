@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import B from '../datos/balance.json'
 import { forma3d, nCel, tipos, type Forma } from '../sim/cuerpo'
-import { puedeEngullir, rad, st, esCuerpo, formaDeLin, radio, fondoY, parejaDe, type Partida, type Vida, type Cel } from '../sim/mundo'
+import { puedeEngullir, puedeFundir, rad, st, esCuerpo, formaDeLin, radio, fondoY, parejaDe, type Partida, type Vida, type Cel } from '../sim/mundo'
 
 const AGUA = 0x0d4a6e, VERDE = new THREE.Color(0x3cbf4a), OSCURO = new THREE.Color(0x3a2410), VIRUS = new THREE.Color(0xb040ff)
 const lam = (c: number, o: object = {}) => new THREE.MeshLambertMaterial({ color: c, ...o })
@@ -54,7 +54,7 @@ export class Vista {
     const sol = new THREE.DirectionalLight(0xffffff, 1.1); sol.position.set(10, 30, -20); this.esc.add(sol)
     this.anillo.renderOrder = 999
     this.pareja.renderOrder = 998
-    this.esc.add(this.fijo, this.nutLejos, this.nutSentidos, this.anillo, this.pareja, this.aroRojo, this.aroAzul); this.aroRojo.renderOrder = this.aroAzul.renderOrder = 998
+    this.esc.add(this.fijo, this.nutLejos, this.nutSentidos, this.anillo, this.pareja, this.aroRojo, this.aroAzul); this.aroRojo.renderOrder = this.aroAzul.renderOrder = 998; this.aroRojo.frustumCulled = this.aroAzul.frustumCulled = false
     new ResizeObserver(() => { const w = el.clientWidth, h = el.clientHeight; this.r.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix() }).observe(el)
   }
 
@@ -179,8 +179,8 @@ export class Vista {
     this.nutLejos.count = a; this.nutSentidos.count = b
     let ra = 0, az = 0
     for (const c of v.cels) { if (c.yo || c.lin === 0 || !c.vivo || Math.hypot(c.x - yo.x, c.z - yo.z) > 14) continue
-      const roja = puedeEngullir(p, c, yo), azul = !roja && puedeEngullir(p, yo, c); if (!roja && !azul) continue
-      const s = rad(c) * (esCuerpo(c) ? 1.2 : 1.5) + 0.25; this.mt.makeScale(s, 1, s).setPosition(c.x, fondoY(c.z) - 0.25, c.z)
+      const roja = puedeEngullir(p, c, yo) || puedeFundir(p, c, yo), azul = !roja && (puedeEngullir(p, yo, c) || puedeFundir(p, yo, c)); if (!roja && !azul) continue
+      const s = rad(c) * (esCuerpo(c) ? 1.2 : 1.5) + 0.25; this.mt.makeScale(s, 1, s).setPosition(c.x, fondoY(c.z) + 0.2, c.z)
       if (roja && ra < 200) this.aroRojo.setMatrixAt(ra++, this.mt); else if (azul && az < 200) this.aroAzul.setMatrixAt(az++, this.mt) }
     this.aroRojo.count = ra; this.aroAzul.count = az; this.aroRojo.instanceMatrix.needsUpdate = this.aroAzul.instanceMatrix.needsUpdate = true
     this.nutLejos.instanceMatrix.needsUpdate = this.nutSentidos.instanceMatrix.needsUpdate = true

@@ -127,7 +127,9 @@ export function nuevaVida(p: Partida) {
     if (L.extinta) return
     const cx = k ? azar(-25, 25) : 0
     const n = Math.min(formas[k] ? 8 : 99, amb.plaga === k ? Math.min(30, L.n * 2) : L.n)
-    for (let i = 0; i < n; i++) cels.push(cel(k, cx + azar(-5, 5), L.casa + azar(-5, 5), emax(k) * azar(0.4, 0.7), { ...L.pool[i % L.pool.length] }))
+    // en la calma del principio todas las burbujas andan mezcladas y de tamaños distintos (para fundirse hay que encontrarse)
+    const mezcla = k > 0 && !p.caos && !p.cuerpo
+    for (let i = 0; i < n; i++) cels.push(cel(k, mezcla ? azar(-22, 22) : cx + azar(-5, 5), mezcla ? azar(-18, 6) : L.casa + azar(-5, 5), emax(k) * (mezcla ? azar(0.15, 1) : azar(0.4, 0.7)), { ...L.pool[i % L.pool.length] }))
   })
   if (!p.cuerpo && p.pegadas) { yo.pegadas = p.pegadas; yo.e = st(yo).emax * B.vida.energiaInicial }
   for (const c of cels) if (esCuerpo(c)) c.e = st(c).emax * (c.yo ? B.vida.energiaInicial : azar(0.4, 0.7))
@@ -157,6 +159,7 @@ const FRASES: Record<string, string> = {
   frio: 'En el fondo helado hay comida que nadie ha tocado. Por algo será.',
   division: 'Una se vuelve dos. Así empieza todo linaje.',
   clon: 'Una célula muere, pero el linaje no. La vida sigue en sus hermanas.',
+  fusion: 'Las burbujas que chocan se funden: la grande se queda con todo. Busca las de aro azul; huye de las de aro rojo.',
   engulle: 'Por primera vez, una célula se traga a otra. El mar ya no es un lugar tranquilo.',
   erupcion: 'La roca escupe fuego. Las que estaban cerca no alcanzaron a entender.',
   tierra: 'La ola deja a una célula en la arena. Fuera del agua, la vida todavía no sabe existir.',
@@ -183,6 +186,19 @@ export function puedeEngullir(p: Partida, a: Cel, b: Cel, cels?: Cel[]) {
   return s.engulle && rad(a) >= rad(b) * s.ratio * (protegida ? 1.6 : 1)
 }
 
+// Al principio nadie tiene boca, pero las burbujas sí se fusionan: si chocas con una burbuja de otro linaje
+// bastante más chica, la absorbes y creces; si es bastante más grande, te absorbe a ti. (Las primeras protocélulas crecían así.)
+export function puedeFundir(p: Partida, a: Cel, b: Cel) {
+  return !p.caos && !p.cuerpo && a.lin !== b.lin && (a.yo || b.yo) && !a.pegadas && !b.pegadas && rad(a) >= rad(b) * 1.06
+}
+function fusiones(p: Partida, v: Vida) {
+  const y = v.yo
+  for (const o of v.cels) {
+    if (!o.vivo || o === y || dist(o, y) > rad(o) + rad(y)) continue
+    if (puedeFundir(p, y, o)) { o.vivo = false; y.e = Math.min(st(y).emax, y.e + o.e * 0.8 + 5); v.pulso = 0.35; v.yoHab.engullido++; v.hab[o.lin].murio++; v.ruido.push('tragar'); narrar(p, v, 'fusion') }
+    else if (puedeFundir(p, o, y)) { y.vivo = false; o.e = Math.min(st(o).emax, o.e + y.e * 0.8); ponCausa(y, `Una burbuja ${p.lin[o.lin].nombre} más grande te absorbió`, 'tragada'); v.ruido.push('tragar'); return }
+  }
+}
 function engullir(p: Partida, v: Vida, a: Cel, b: Cel) {
   b.vivo = false; a.e = Math.min(st(a).emax, a.e + b.e * 0.7 + 10)
   v.hab[b.lin].murio++; v.bajas[b.lin].tragada = (v.bajas[b.lin].tragada ?? 0) + 1
@@ -466,7 +482,7 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
     else { v.fin = v.cuerpos > 1 ? `${causa}. Era la última de tu linaje.` : causa; return }
   }
   const y = v.yo
-  avanzarMeta(p, v)
+  avanzarMeta(p, v); fusiones(p, v)
   // lo que el narrador cuenta la primera vez que pasa
   if (enTierra(y.z)) { aviso(v, '¡En la arena! Vuelve al agua (hacia el sur)'); narrar(p, v, 'tierra') }
   else if (y.z < Z.superficie - 6) narrar(p, v, 'orilla')

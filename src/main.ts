@@ -4,7 +4,7 @@ import { saltar, especie, miles } from './sim/evolucion'
 import { FORMAS } from './sim/cuerpo'
 import { Vista } from './vista/vista3d'
 import { encender, ambiente, sonar, musicaInicio, peligro } from './vista/sonido'
-import { puedeEngullir } from './sim/mundo'
+import { puedeEngullir, puedeFundir } from './sim/mundo'
 
 const $ = (id: string) => document.getElementById(id)!
 const hot = (window as any).claude?.hot
@@ -70,7 +70,7 @@ function empezarVida() {
   const t = $('titulo'); t.innerHTML = `Capítulo ${p.gen}: ${esc(p.capitulo)}<small>${esc(p.reto)} · Hace ${miles(p.hace)} millones de años</small>`; t.style.opacity = '1'; setTimeout(() => t.style.opacity = '0', 4000)
 }
 // La partida se guarda al empezar cada capítulo: si cierras, sigues donde quedaste.
-const CLAVE = 'evolucion-partida-v3' // subir el número cuando cambian las reglas del inicio: así no se carga una partida vieja
+const CLAVE = 'evolucion-partida-v4' // subir el número cuando cambian las reglas del inicio: así no se carga una partida vieja
 function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(p)) } catch { /* sin guardado */ } }
 function cargado() { try { const t = localStorage.getItem(CLAVE); return t ? JSON.parse(t) : null } catch { return null } }
 function nuevaEspecie() { p = nuevaPartida(); intro(); if (import.meta.env.DEV && location.hash) { if (location.hash === '#colonia') p.pegadas = 5; else p.cuerpo = location.hash.slice(1) as any; p.lin[0].pool.forEach(g => { g.flagelo = 0.5; g.clorofila = 0.4; g.ocelo = 0.3; g.coraza = 0.3 }) } empezarVida() } // (solo para probar: #fronda, #esfera…)
@@ -85,7 +85,7 @@ function hud() {
   const m = v.meta
   $('reto').innerHTML = m ? `${m.hecho ? '✔ ' : ''}${m.txt} <span class="barra"><i style="width:${Math.min(100, 100 * m.prog / m.n)}%"></i></span> ${Math.min(m.prog, m.n)}/${m.n}` : p.reto
   const caz = p.lin.filter((L, k) => !L.extinta && v.cels.some(c => c.lin === k && st(c).engulle))
-  $('rol').textContent = caz.length ? `Ya hay cazadoras: ${caz.map(L => L.plural).join(', ')}` : 'Todo es calma: nadie se come a nadie'
+  $('rol').textContent = caz.length ? `Ya hay cazadoras: ${caz.map(L => L.plural).join(', ')}` : 'Nadie tiene boca: las burbujas solo se funden'
   $('zona').textContent = (v.yo.z < B.mundo.zonas.orilla ? '¡EN LA ARENA!' : ZONA[zona(v.yo.z)]) + (enFrio(v.yo.z) ? ' · AGUA HELADA' : '') + (p.acidos.some(a => Math.hypot(a.x - v.yo.x, a.z - v.yo.z) < a.r) ? ' · ÁCIDO' : '') + (v.yo.virus && v.yo.virus > 0 ? ' · VIRUS' : '') + (v.dia < 0.3 ? ' · NOCHE' : '') + (p.oxidado && v.yo.z < B.mundo.zonas.barro && v.yo.g.respira < 0.5 ? ' · OXÍGENO' : '')
   $('msg').textContent = v.yo.gesta > 0 ? `Dividiéndote… ${Math.round((1 - v.yo.gesta / B.vida.gestacion) * 100)}%` : v.msgT > 0 ? v.msg : ''
   const n = $('narra'); n.textContent = v.narraT > 0 ? v.narra : ''; n.style.opacity = v.narraT > 0 ? String(Math.min(1, v.narraT)) : '0'
@@ -127,6 +127,7 @@ function mostrarSalto() {
 }
 
 function iniciar(d: any) {
+  if (import.meta.env.DEV) (window as any).__ev = () => ({ p, v }) // solo para probar
   const guardada = d?.p ?? cargado()
   if (guardada?.amb && guardada.lin?.[0]?.pool && guardada.hace && guardada.reto) { p = guardada; empezarVida() } else nuevaEspecie()
   setTimeout(() => $('ayuda').classList.add('oculta'), 30000) // la ayuda se esconde sola; H la vuelve a mostrar
@@ -144,7 +145,7 @@ function iniciar(d: any) {
       comer = dividir = false
       for (const s of v.ruido) sonar(s)
       ambiente(Math.min(1, Math.max(0, -fondoY(v.yo.z) / 18))); musicaInicio()
-      if (cuadro % 15 === 0) peligro(v.cels.some(c => c.vivo && c.lin !== 0 && Math.hypot(c.x - v.yo.x, c.z - v.yo.z) < 6 && puedeEngullir(p, c, v.yo)))
+      if (cuadro % 15 === 0) peligro(v.cels.some(c => c.vivo && c.lin !== 0 && Math.hypot(c.x - v.yo.x, c.z - v.yo.z) < 6 && (puedeEngullir(p, c, v.yo) || puedeFundir(p, c, v.yo))))
       if (v.fin) mostrarSalto()
       if (++cuadro % 6 === 0) hud()
       vista.dibujar(p, v)
