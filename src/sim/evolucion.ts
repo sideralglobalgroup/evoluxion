@@ -256,12 +256,13 @@ export function saltar(p: Partida, v: Vida) {
 
   // ¿nació un cuerpo de muchas células?
   // las hijas pegadas dejan de separarse. El tiempo no obliga a nada: si tu linaje nunca se pega, sigue siendo célula (como las bacterias de hoy)
-  const peg = v.yo.vivo ? v.yo.pegadas ?? 0 : 0; p.pegadas = peg
+  const peg = v.yo.vivo ? v.yo.pegadas ?? 0 : 0; p.pegadas = peg; p.formaCol = peg ? v.yo.forma ?? null : null
   if (peg && !p.cuerpo) causas.push(`Tu colonia llegó a ${peg + 1} células pegadas. Tus descendientes siguen pegándose así.`)
   const multicelular = !p.cuerpo && !extinto && peg >= 7
   let forma = ''
   if (multicelular) {
-    p.cuerpo = formaDe(L0.genes); forma = p.cuerpo; L0.forma = p.cuerpo; p.cuerpoDesde = p.gen
+    p.cuerpo = v.yo.forma ?? formaDe(L0.genes); forma = p.cuerpo; // el cuerpo conserva la forma que fue armando tu colonia
+    L0.forma = p.cuerpo; p.cuerpoDesde = p.gen
     // no fuiste la única: otras especies también se juntan, y una se vuelve cazadora
     const otras = p.lin.filter((L, k) => k && !L.extinta && !L.forma).sort(() => Math.random() - 0.5).slice(0, 2)
     otras.forEach((L, i) => { if (i === 0) for (const g of L.pool) { g.membrana = Math.max(g.membrana, 0.6); g.tamano = Math.max(g.tamano, 0.9) } L.forma = i === 0 ? 'lamina' : formaDe(L.genes); L.genes = media(L.pool); L.n = Math.min(L.n, 8); eco.push(`No fuiste la única: las ${L.plural} también se volvieron cuerpo (${FORMAS[L.forma].nombre.toLowerCase()})${i === 0 ? ', y comen lo que tocan' : ''}.`) })

@@ -133,7 +133,7 @@ export class Vista {
       let o = this.mallas.get(c.id)
       if (esCuerpo(c) || c.pegadas) {
         // los cuerpos se rearman si cambian sus genes (al transformarse entre capítulos); una colonia, al crecer
-        const col = !esCuerpo(c), f = (col ? (c.pegadas! < 7 ? 'lamina' : 'esfera') : formaDeLin(c.lin)) as Forma, n = col ? c.pegadas! + 1 : nCel(c.g), clave = `${f}:${n}:${tipos(c.g, n).join('')}`
+        const col = !esCuerpo(c), f = (col ? c.forma ?? 'racimo' : formaDeLin(c.lin)) as Forma, n = col ? c.pegadas! + 1 : nCel(c.g), clave = `${f}:${n}:${tipos(c.g, n).join('')}`
         if (!o || o.userData.clave !== clave) { if (o) this.esc.remove(o); o = this.cuerpo(c, f, p.lin[c.lin].color, n); this.mallas.set(c.id, o); this.esc.add(o) }
         o.position.set(c.x, fondoY(c.z) + 0.15, c.z); o.rotation.y = c.dir; o.scale.setScalar((col ? radio(c.g, c.e) : 0.28) * (c.yo ? 1 + v.pulso : 1) * (c.gesta > 0 ? 1 + 0.25 * (1 - c.gesta / B.vida.gestacion) : 1))
         for (const m of o.children) { const b = m.userData.base as number[] | undefined; if (!b) continue

@@ -1,12 +1,12 @@
 // El "motor": la sopa primitiva. Todas las células parten iguales: absorben nutrientes y se dividen.
 // Nadie puede comerse a nadie hasta que una mutación lo permita. No sabe nada de cómo se dibuja.
 import B from '../datos/balance.json'
-import { FORMAS, nCel, ancho, type Forma } from './cuerpo'
+import { FORMAS, nCel, ancho, formaDe, type Forma } from './cuerpo'
 
 export type Genes = { tamano: number; flagelo: number; quimio: number; clorofila: number; ocelo: number; membrana: number; boca: number; adhesion: number; pigmento: number; termo: number; abrigo: number; coraza: number; respira: number }
 export type Habitos = { absorbido: number; movido: number; luz: number; contacto: number; engullido: number; cerca: number; murio: number; hambre: number; divisiones: number; sexo: number; sol: number; calor: number; quemada: number; frio: number; acido: number }
 export type Linaje = { nombre: string; plural: string; color: number; genes: Genes; n: number; extinta: boolean; casa: number; nace: number; padre: number; muere: number; pool: Genes[]; forma?: Forma }
-export type Cel = { id: number; lin: number; x: number; z: number; dir: number; e: number; cd: number; yo: boolean; vivo: boolean; causa?: string; ck?: string; vx?: number; vz?: number; mengua?: number; virus?: number; pareja?: Genes; pegadas?: number; meta?: Nutriente; gesta: number; g: Genes }
+export type Cel = { id: number; lin: number; x: number; z: number; dir: number; e: number; cd: number; yo: boolean; vivo: boolean; causa?: string; ck?: string; vx?: number; vz?: number; mengua?: number; virus?: number; pareja?: Genes; pegadas?: number; forma?: Forma; meta?: Nutriente; gesta: number; g: Genes }
 export type Nutriente = { x: number; z: number; vx: number; vz: number; t: number; m?: number } // m: tamaño del bocado
 export type Resto = { id: number; x: number; z: number; t: number; n: number }
 export type Fumarola = { x: number; z: number; estado: 'quieta' | 'aviso' | 'erupcion' | 'apagada'; t: number }
@@ -31,7 +31,7 @@ export function nuevaPartida() {
   const lin = ([['tu linaje', 'tus células', 0xff8a2a, -8], ['celeste', 'celestes', 0x8fdcff, -15], ['roja', 'rojas', 0xff6a6a, 11]] as [string, string, number, number][])
     .map(([nombre, plural, color, casa], k): Linaje => { const n = k ? B.mundo.porLinaje : B.mundo.clones; return { nombre, plural, color, casa, genes: { ...B.genes }, n, extinta: false, nace: 1, padre: -1, muere: 0, pool: Array.from({ length: n }, () => ({ ...B.genes })) } })
   return {
-    gen: 1, hace: 3900, cuerpo: null as Forma | null, pegadas: 0, oxNivel: 0, reto: 'Crece. Que tu linaje sea más que tú.', capitulo: 'El mar en calma', sigYo: null as Genes | null, oxigeno: 0, oxidado: false, acidos, inicial: { ...B.genes } as Genes, rocas, lin, caos: false, cuerpoDesde: 0,
+    gen: 1, hace: 3900, cuerpo: null as Forma | null, pegadas: 0, formaCol: null as Forma | null, oxNivel: 0, reto: 'Crece. Que tu linaje sea más que tú.', capitulo: 'El mar en calma', sigYo: null as Genes | null, oxigeno: 0, oxidado: false, acidos, inicial: { ...B.genes } as Genes, rocas, lin, caos: false, cuerpoDesde: 0,
     amb: { fum: B.mundo.fumarolas.map(f => [f[0], f[1]]), frioZ: B.mundo.frio.z, luz: 1, ola: 1 } as Ambiente,
     vistos: [] as string[], // frases del narrador que ya se dijeron (cada una una sola vez)
     historia: [] as { gen: number; texto: string[]; fin: string }[],
@@ -65,7 +65,7 @@ export function st(c: Cel) {
   if (!esCuerpo(c) && k) return { ...s, vel: s.vel * (c.g.flagelo >= 0.3 ? 1 : Math.max(0.5, 1 - 0.06 * k)), emax: s.emax * (1 + 0.6 * k), gasto: s.gasto * (1 + 0.5 * k), luz: s.luz * (1 + 0.8 * k) }
   if (!esCuerpo(c)) return s
   const n = nCel(c.g), F = FORMAS[formas[c.lin]!]
-  return { ...s, vel: (1.1 + 2.2 * c.g.flagelo) * F.vel, emax: s.emax * n * 0.35, gasto: s.gasto * n * 0.15, luz: s.luz * n * 0.3 * F.luz, vision: s.vision + 4, quimio: s.quimio + 3, engulle: F.come || c.g.membrana >= 0.3, ratio: 1.2 }
+  return { ...s, vel: (1.1 + 2.2 * c.g.flagelo) * F.vel, emax: s.emax * n * 0.35, gasto: s.gasto * n * 0.3, luz: s.luz * n * 0.3 * F.luz, vision: s.vision + 4, quimio: s.quimio + 3, engulle: F.come || c.g.membrana >= 0.3, ratio: 1.2 }
 }
 export const rad = (c: Cel) => esCuerpo(c) ? 0.28 * ancho(formas[c.lin]!, nCel(c.g)) : radio(c.g, c.e) * (1 + 0.55 * Math.sqrt(c.pegadas ?? 0)) * (c.mengua ?? 1)
 export const radio = (g: Genes, e: number) => 0.32 * Math.sqrt(g.tamano) * (0.75 + 0.5 * Math.max(0, Math.min(1, e / (100 * g.tamano))))
@@ -129,10 +129,10 @@ export function nuevaVida(p: Partida) {
     const cx = k ? azar(-25, 25) : 0
     const n = Math.min(formas[k] ? 8 : 99, amb.plaga === k ? Math.min(30, L.n * 2) : L.n)
     // en la calma del principio todas las burbujas andan mezcladas y de tamaños distintos (para fundirse hay que encontrarse)
-    const mezcla = k > 0 && !p.caos && !p.cuerpo
-    for (let i = 0; i < n; i++) cels.push(cel(k, mezcla ? azar(-22, 22) : cx + azar(-5, 5), mezcla ? azar(-18, 6) : L.casa + azar(-5, 5), emax(k) * (mezcla ? azar(0.15, 1) : azar(0.4, 0.7)), { ...L.pool[i % L.pool.length] }))
+    const calma = !p.caos && !p.cuerpo, mezcla = calma // todas parten repartidas igual, también tus hermanas
+    for (let i = 0; i < n; i++) cels.push(cel(k, mezcla ? azar(-22, 22) : cx + azar(-5, 5), mezcla ? azar(-18, 6) : L.casa + azar(-5, 5), emax(k) * (calma ? azar(0.15, 1) : azar(0.4, 0.7)), { ...L.pool[i % L.pool.length] }))
   })
-  if (!p.cuerpo && p.pegadas) { yo.pegadas = p.pegadas; yo.e = st(yo).emax * B.vida.energiaInicial }
+  if (!p.cuerpo && p.pegadas) { yo.pegadas = p.pegadas; yo.forma = p.formaCol ?? undefined; yo.e = st(yo).emax * B.vida.energiaInicial }
   for (const c of cels) if (esCuerpo(c)) c.e = st(c).emax * (c.yo ? B.vida.energiaInicial : azar(0.4, 0.7))
   const nut: Nutriente[] = []
   for (let i = 0; i < 40; i++) nut.push({ x: azar(-T, T), z: azar(Z.orilla, Z.superficie + 4), vx: 0, vz: 0, t: azar(0, 20) })
@@ -218,7 +218,8 @@ export function puedeEngullir(p: Partida, a: Cel, b: Cel, cels?: Cel[]) {
 // La fusión no está desde el inicio: aparece a mitad del primer tramo, y después sigue siempre (también cuando ya hay cazadoras).
 let fusionLista = false
 export function puedeFundir(p: Partida, a: Cel, b: Cel) {
-  return fusionLista && !p.cuerpo && a.lin !== b.lin && !a.pegadas && !b.pegadas && rad(a) >= rad(b) * 1.06
+  // un cuerpo también absorbe a las células sueltas más chicas; a un cuerpo nadie lo absorbe así
+  return fusionLista && a.lin !== b.lin && !b.pegadas && !esCuerpo(b) && (esCuerpo(a) || !a.pegadas) && rad(a) >= rad(b) * 1.06
 }
 function fusiones(p: Partida, v: Vida, dt: number) {
   // de a poco: mientras se tocan, la grande le va chupando a la chica; la chica se encoge hasta ser un punto y desaparece.
@@ -285,6 +286,8 @@ function partir(p: Partida, v: Vida, c: Cel) {
   if (c.e < st(c).emax * 0.3) { if (c.yo) aviso(v, 'La división falló: no te alcanzó la energía'); return }
   // con piel pegajosa, a veces tu hija no se suelta: se queda pegada a ti y la colonia crece
   if (c.yo && !esCuerpo(c) && c.g.adhesion >= 0.15 && Math.random() < Math.min(0.9, c.g.adhesion * 1.5)) {
+    // la forma se decide con la primera hija pegada (según cómo se divide tu linaje) y la colonia crece de a una con esa forma
+    if (!c.forma) c.forma = formaDe(c.g)
     c.pegadas = (c.pegadas ?? 0) + 1; v.yoHab.divisiones++; v.ruido.push('dividir')
     aviso(v, `Tu hija no se soltó: ahora son ${c.pegadas + 1} células pegadas`); narrar(p, v, c.pegadas >= 7 ? 'casiCuerpo' : 'colonia'); return
   }
@@ -349,8 +352,6 @@ function decidir(p: Partida, v: Vida, c: Cel, vivas: Cel[], dt: number) {
   else if (enTierra(c.z)) c.dir = 0
   else if (zona(c.z) === 'superficie' && g.pigmento < 0.4 && c.e < s.emax * 0.5) c.dir = 0
   else if (amenaza) { c.dir = hacia(amenaza, c); vel = s.vel }
-  // tus hermanas andan contigo: donde tú vives, vive (y se selecciona) tu linaje
-  else if (c.lin === 0 && dist(c, yo) > 8 && !lugarEstres(p, v, yo) && !enTierra(yo.z)) { c.dir = hacia(c, yo); vel = s.vel * 0.9 } // pero no te siguen adonde te estás quemando
   else if (presa) { c.dir = hacia(c, presa); vel = s.vel; if (dp < r + rad(presa) + 0.2 && c.cd <= 0 && puedeEngullir(p, c, presa, vivas)) { c.cd = 1; engullir(p, v, c, presa) } }
   else {
     // la comida elegida se mantiene hasta comerla; si hay mucha gente alrededor, busca otra más lejos
@@ -460,7 +461,7 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
       else dividir(p, v, yo)
     }
   }
-  if (ent.comer) v.chupaT = 2.5 // por si quieres absorber a una hermana más chica que estás tocando
+  if (ent.comer) v.chupaT = 0.4 // por si quieres absorber a una hermana más chica que estás tocando
   if (ent.comer && yo.cd <= 0) {
     yo.cd = 0.5
     const r = rad(yo), otra = v.cels.filter(o => o.vivo && !o.yo && dist(o, yo) < r + rad(o) + 0.35).sort((a, b) => dist(a, yo) - dist(b, yo))[0]
