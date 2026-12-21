@@ -324,8 +324,8 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
   if (!yo.vivo) {
     const causa = yo.causa ?? 'Moriste'
     v.muertes.push(causa); v.ruido.push('muerte')
-    const otra = vivas2.filter(c => c.lin === 0).sort((a, b) => dist(a, yo) - dist(b, yo))[0]
-    if (otra) { otra.yo = true; v.yo = otra; v.cuerpos++; aviso(v, `${causa}. Sigues en una hermana.`); narrar(p, v, 'clon') }
+    const hermanas = vivas2.filter(c => c.lin === 0), otra = hermanas[Math.floor(Math.random() * hermanas.length)] // cualquiera, al azar
+    if (otra) { otra.yo = true; v.yo = otra; v.cuerpos++; aviso(v, `${causa}. Sigues en otra hermana, donde sea que esté.`); narrar(p, v, 'clon') }
     else { v.fin = v.cuerpos > 1 ? `${causa}. Era la última de tu linaje.` : causa; return }
   }
   const y = v.yo
