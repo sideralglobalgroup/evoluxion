@@ -2,7 +2,7 @@
 // y solo heredan las que sobreviven (selección natural) o las que tuvieron suerte (deriva).
 // También cambia el mar, nacen especies nuevas y otras se extinguen.
 import B from '../datos/balance.json'
-import { FORMAS, formaDe } from './cuerpo'
+import { FORMAS, recetaDe, familia } from './cuerpo'
 import { azar, CUERPO, type Partida, type Vida, type Genes, type Linaje } from './mundo'
 
 export const NOMBRE: Record<keyof Genes, string> = {
@@ -256,16 +256,15 @@ export function saltar(p: Partida, v: Vida) {
 
   // ¿nació un cuerpo de muchas células?
   // las hijas pegadas dejan de separarse. El tiempo no obliga a nada: si tu linaje nunca se pega, sigue siendo célula (como las bacterias de hoy)
-  const peg = v.yo.vivo ? v.yo.pegadas ?? 0 : 0; p.pegadas = peg; p.formaCol = peg ? v.yo.forma ?? null : null
+  const peg = v.yo.vivo ? v.yo.pegadas ?? 0 : 0; p.pegadas = peg
   if (peg && !p.cuerpo) causas.push(`Tu colonia llegó a ${peg + 1} células pegadas. Tus descendientes siguen pegándose así.`)
-  const multicelular = !p.cuerpo && !extinto && peg >= 7
+  const multicelular = p.cuerpoNuevo && !extinto; p.cuerpoNuevo = false // el cuerpo nació en vivo durante esta generación
   let forma = ''
   if (multicelular) {
-    p.cuerpo = v.yo.forma ?? formaDe(L0.genes); forma = p.cuerpo; // el cuerpo conserva la forma que fue armando tu colonia
-    L0.forma = p.cuerpo; p.cuerpoDesde = p.gen
+    forma = p.cuerpo!
     // no fuiste la única: otras especies también se juntan, y una se vuelve cazadora
     const otras = p.lin.filter((L, k) => k && !L.extinta && !L.forma).sort(() => Math.random() - 0.5).slice(0, 2)
-    otras.forEach((L, i) => { if (i === 0) for (const g of L.pool) { g.membrana = Math.max(g.membrana, 0.6); g.tamano = Math.max(g.tamano, 0.9) } L.forma = i === 0 ? 'lamina' : formaDe(L.genes); L.genes = media(L.pool); L.n = Math.min(L.n, 8); eco.push(`No fuiste la única: las ${L.plural} también se volvieron cuerpo (${FORMAS[L.forma].nombre.toLowerCase()})${i === 0 ? ', y comen lo que tocan' : ''}.`) })
+    otras.forEach((L, i) => { if (i === 0) for (const g of L.pool) { g.membrana = Math.max(g.membrana, 0.6); g.tamano = Math.max(g.tamano, 0.9) } L.receta = recetaDe(L.genes); if (i === 0) L.receta.frente = 'boca'; L.forma = familia(L.receta); L.genes = media(L.pool); L.n = Math.min(L.n, 8); eco.push(`No fuiste la única: las ${L.plural} también se volvieron cuerpo (${FORMAS[L.forma].nombre.toLowerCase()})${i === 0 ? ', y comen lo que tocan' : ''}.`) })
     for (const g of L0.pool) g.adhesion = Math.max(g.adhesion, 0.6)
     L0.genes = media(L0.pool); p.sigYo = { ...L0.pool[0] }
     p.capitulo = 'El primer cuerpo'; p.reto = RETOS['El primer cuerpo']; temas.length = 0

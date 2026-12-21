@@ -1,8 +1,8 @@
 // Dibujo 3D simple de la sopa primitiva. Solo lee el estado; nunca cambia las reglas.
 import * as THREE from 'three'
 import B from '../datos/balance.json'
-import { forma3d, nCel, tipos, type Forma } from '../sim/cuerpo'
-import { rad, st, esCuerpo, formaDeLin, radio, fondoY, parejaDe, type Partida, type Vida, type Cel } from '../sim/mundo'
+import type { Pieza } from '../sim/cuerpo'
+import { rad, st, esCuerpo, planoLin, claveLin, recetaSim, nDe, U, radio, fondoY, parejaDe, type Partida, type Vida, type Cel } from '../sim/mundo'
 
 const AGUA = 0x0d4a6e, VERDE = new THREE.Color(0x3cbf4a), OSCURO = new THREE.Color(0x3a2410), VIRUS = new THREE.Color(0xb040ff)
 const lam = (c: number, o: object = {}) => new THREE.MeshLambertMaterial({ color: c, ...o })
@@ -90,19 +90,18 @@ export class Vista {
     const p = new THREE.Vector3(); return this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), p) ? p : null
   }
 
-  // Un cuerpo de muchas células, armado con las reglas de su forma. Cada célula tiene su trabajo (y su color).
-  cuerpo(c: Cel, f: Forma, color: number, n = nCel(c.g)) {
-    const g = new THREE.Group(), P = forma3d(f, n), T = tipos(c.g, n)
-    const orden = P.map((q, i) => i).sort((a, b) => f === 'filamento' ? a - b : Math.hypot(P[b][0], P[b][2]) - Math.hypot(P[a][0], P[a][2]))
-    if (f === 'filamento') { orden.reverse() } // en el hilo, la cola va atrás y la cabeza adelante
-    const col: Record<string, number> = { base: color, nadar: color, verde: 0x3cbf4a, pared: 0x8a8070, boca: 0x7a1a2a, ojo: color }
-    orden.forEach((i, k) => {
-      const tipo = f === 'filamento' && k >= n - 2 && T.includes('ojo') ? 'ojo' : T[k], [x, y, z] = P[i]
-      const m = new THREE.Mesh(this.geo.esfera, this.mCuerpo(col[tipo] ?? color)); m.position.set(x, y, z); m.userData.base = [x, y, z]; m.name = 'pieza'; g.add(m)
-      if (tipo === 'nadar') { const fl = new THREE.Mesh(this.geo.flag, this.m.flag); const out = Math.atan2(x, z || -1); fl.position.set(x, y, z); fl.rotation.y = f === 'filamento' ? 0 : out + Math.PI; fl.scale.set(1.3, 1.3, 1.6 + c.g.flagelo); fl.name = 'cola'; fl.userData.base = [x, y, z]; g.add(fl) }
-      if (tipo === 'ojo') { const o = new THREE.Mesh(this.geo.ojo, this.m.ojo); o.position.set(x, y + 0.8, z + 0.3); o.scale.setScalar(1.6); g.add(o) }
-    })
-    g.userData.clave = `${f}:${n}:${T.join('')}`
+  // Un cuerpo armado por su receta: las primeras n piezas, cada célula con su trabajo (y su color).
+  cuerpo(P: Pieza[], n: number, color: number, clave: string) {
+    const g = new THREE.Group()
+    const col: Record<string, number> = { base: color, nadar: color, cilio: color, verde: 0x3cbf4a, reserva: 0xe8c860, veneno: 0x9a3fd0, pared: 0x8a8070, espina: 0x6a6050, boca: 0x7a1a2a, ojo: color, pata: 0x9a6a4a, pinza: 0xb0503a, aleta: color, antena: 0x70ffd0 }
+    const tam: Record<string, [number, number, number]> = { pata: [0.55, 0.55, 0.9], pinza: [1.15, 0.8, 1.3], aleta: [1.4, 0.3, 0.9], cilio: [0.6, 0.6, 0.6], antena: [0.4, 0.4, 0.4], espina: [0.9, 1.2, 0.9], ojo: [0.8, 0.8, 0.8] }
+    for (let i = 0; i < Math.min(n, P.length); i++) {
+      const { p: [x, y, z], t } = P[i], m = new THREE.Mesh(this.geo.esfera, this.mCuerpo(col[t] ?? color)); m.position.set(x, y, z); m.userData.base = [x, y, z, t === 'pata' ? 1 : 0]; m.name = 'pieza'
+      const k = tam[t]; if (k) m.scale.set(...k); g.add(m)
+      if (t === 'nadar') { const fl = new THREE.Mesh(this.geo.flag, this.m.flag); fl.position.set(x, y, z - 0.6); fl.scale.set(1.3, 1.3, 2.2); fl.name = 'cola'; g.add(fl) }
+      if (t === 'ojo') { const o = new THREE.Mesh(this.geo.ojo, this.m.ojo); o.position.set(x, y + 0.5, z + 0.3); o.scale.setScalar(1.6); g.add(o) }
+    }
+    g.userData.clave = clave
     return g
   }
   mats = new Map<number, THREE.MeshLambertMaterial>()
@@ -131,17 +130,17 @@ export class Vista {
     for (const c of v.cels) {
       vivos.add(c.id)
       let o = this.mallas.get(c.id)
-      if (esCuerpo(c) || c.pegadas) {
-        // los cuerpos se rearman si cambian sus genes (al transformarse entre capítulos); una colonia, al crecer
-        const col = !esCuerpo(c), f = (col ? c.forma ?? 'racimo' : formaDeLin(c.lin)) as Forma, n = col ? c.pegadas! + 1 : nCel(c.g), clave = `${f}:${n}:${tipos(c.g, n).join('')}`
-        if (!o || o.userData.clave !== clave) { if (o) this.esc.remove(o); o = this.cuerpo(c, f, p.lin[c.lin].color, n); this.mallas.set(c.id, o); this.esc.add(o) }
-        o.position.set(c.x, fondoY(c.z) + 0.15, c.z); o.rotation.y = c.dir; o.scale.setScalar((col ? radio(c.g, c.e) : 0.28) * (c.yo ? 1 + v.pulso : 1) * (c.gesta > 0 ? 1 + 0.25 * (1 - c.gesta / B.vida.gestacion) : 1))
+      if (esCuerpo(c) || (c.pegadas && planoLin(c.lin).length)) {
+        // el cuerpo (o la colonia) se rearma cada vez que le crece una célula: se ve crecer en vivo
+        const n = esCuerpo(c) ? nDe(c) : c.pegadas! + 1, clave = `${claveLin(c.lin)}:${n}`, sim = recetaSim(c.lin)
+        if (!o || o.userData.clave !== clave) { if (o) this.esc.remove(o); o = this.cuerpo(planoLin(c.lin), n, p.lin[c.lin].color, clave); this.mallas.set(c.id, o); this.esc.add(o) }
+        o.position.set(c.x, fondoY(c.z) + 0.15, c.z); o.rotation.y = c.dir; o.scale.setScalar(U * (c.mengua ?? 1) * (c.yo ? 1 + v.pulso : 1) * (c.gesta > 0 ? 1 + 0.25 * (1 - c.gesta / B.vida.gestacion) : 1))
         for (const m of o.children) { const b = m.userData.base as number[] | undefined; if (!b) continue
-          if (f === 'filamento') m.position.x = b[0] + Math.sin(t * 4 - b[2] * 0.6 + c.id) * 0.6 // el hilo ondula
-          else if (f === 'fronda') m.position.x = b[0] + Math.sin(t * 1.2 + b[1] * 0.4 + c.id) * 0.15 * b[1] // la fronda se mece
-          else if (f === 'lamina') m.position.y = b[1] + Math.sin(t * 2 + b[0] + b[2]) * 0.15
+          if (b[3]) m.position.y = b[1] + Math.abs(Math.sin(t * 8 + b[2] + (b[0] > 0 ? 0 : 1.6))) * 0.5 // las patas pisan
+          else if (sim === 'bilateral') m.position.x = b[0] + Math.sin(t * 4 - b[2] * 0.6 + c.id) * 0.25 // el cuerpo ondula
+          else m.position.y = b[1] + Math.sin(t * 2 + b[0] + b[2]) * 0.12
         }
-        if (f === 'esfera') o.rotation.y = c.dir + t * 0.6
+        if (sim === 'radial') o.rotation.y = c.dir + t * 0.3
         continue
       }
       if (o && o.userData.clave) { this.esc.remove(o); o = undefined }
@@ -192,7 +191,7 @@ export class Vista {
     const fondoCol = this.claro.clone().lerp(this.oscuro, hondo); (this.esc.background as THREE.Color).copy(fondoCol); this.esc.fog!.color.copy(fondoCol)
     this.hemi.intensity = 1.8 - 1.3 * hondo
     const fog = this.esc.fog as THREE.Fog; fog.near = 17; fog.far = 24 + sy.vision * 1.2
-    const lejos = primerPlano ? (p.cuerpo ? 0.7 : 0.35) : this.zoom * (p.cuerpo ? 1.5 : 1)
+    const crece = Math.pow(Math.max(1, rad(yo) / 0.45), 0.5), lejos = primerPlano ? 0.35 * crece : this.zoom * crece // mientras más grande eres, más se aleja la cámara
     this.cam.position.lerp(new THREE.Vector3(yo.x, yy + 9 * lejos + 1, yo.z + 6 * lejos + 1.5), primerPlano ? 0.08 : 0.15)
     this.cam.lookAt(yo.x, yy + 0.2, yo.z)
     this.r.render(this.esc, this.cam)

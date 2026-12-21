@@ -72,7 +72,7 @@ function empezarVida() {
 const CLAVE = 'evolucion-partida-v4' // subir el número cuando cambian las reglas del inicio: así no se carga una partida vieja
 function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(p)) } catch { /* sin guardado */ } }
 function cargado() { try { const t = localStorage.getItem(CLAVE); return t ? JSON.parse(t) : null } catch { return null } }
-function nuevaEspecie() { p = nuevaPartida(); intro(); if (import.meta.env.DEV && location.hash) { if (location.hash === '#colonia') p.pegadas = 5; else p.cuerpo = location.hash.slice(1) as any; p.lin[0].pool.forEach(g => { g.flagelo = 0.5; g.clorofila = 0.4; g.ocelo = 0.3; g.coraza = 0.3 }) } empezarVida() } // (solo para probar: #fronda, #esfera…)
+function nuevaEspecie() { p = nuevaPartida(); intro(); if (import.meta.env.DEV && location.hash) { if (location.hash === '#colonia') p.pegadas = 5; else if (location.hash === '#cangrejo') { p.cuerpo = 'artropodo'; p.receta = { sim: 'bilateral', seg: 4, ap: ['pinza', 'pata', 'pata', 'pata'], tam: [1.3, 1.3, 1.3, 1], piel: 'dura', frente: 'ojo', interior: 'normal' } } else p.cuerpo = location.hash.slice(1) as any; p.lin[0].pool.forEach(g => { g.flagelo = 0.5; g.clorofila = 0.4; g.ocelo = 0.3; g.coraza = 0.3 }) } empezarVida() } // (solo para probar: #fronda, #esfera…)
 
 function hud() {
   const sy = st(v.yo)
