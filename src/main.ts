@@ -10,7 +10,12 @@ const hot = (window as any).claude?.hot
 const esc = (s: string) => s.replace(/[&<>]/g, c => `&#${c.charCodeAt(0)};`)
 let p: Partida, v: Vida, modo: 'jugar' | 'salto' | 'fin' = 'jugar', morph = 0, gAntes: Genes, gDespues: Genes
 const teclas = new Set<string>(); let comer = false, dividir = false
-addEventListener('keydown', e => { encender(); teclas.add(e.code); if (e.code === 'Space') { comer = true; e.preventDefault() } if (e.code === 'KeyE') dividir = true })
+let pausa = false
+const ayuda = () => $('ayuda').classList.toggle('oculta')
+addEventListener('keydown', e => {
+  if (e.code === 'KeyP' || e.code === 'Escape') { pausa = !pausa; const t = $('titulo'); t.innerHTML = pausa ? 'Pausa<small>P o Esc para seguir</small>' : ''; t.style.opacity = pausa ? '1' : '0' }
+  if (e.code === 'KeyH') ayuda()
+  encender(); teclas.add(e.code); if (e.code === 'Space') { comer = true; e.preventDefault() } if (e.code === 'KeyE') dividir = true })
 addEventListener('keyup', e => teclas.delete(e.code))
 addEventListener('pointerdown', () => encender())
 const vista = new Vista($('mar'))
@@ -52,8 +57,13 @@ if (matchMedia('(pointer: coarse)').matches) {
 
 function empezarVida() {
   v = nuevaVida(p); vista.escenario(p); modo = 'jugar'; $('panel').hidden = true
-  const t = $('titulo'); t.innerHTML = `Capítulo ${p.gen}: ${esc(p.capitulo)}<small>Hace ${miles(p.hace)} millones de años</small>`; t.style.opacity = '1'; setTimeout(() => t.style.opacity = '0', 4000)
+  guardar()
+  const t = $('titulo'); t.innerHTML = `Capítulo ${p.gen}: ${esc(p.capitulo)}<small>${esc(p.reto)} · Hace ${miles(p.hace)} millones de años</small>`; t.style.opacity = '1'; setTimeout(() => t.style.opacity = '0', 4000)
 }
+// La partida se guarda al empezar cada capítulo: si cierras, sigues donde quedaste.
+const CLAVE = 'evolucion-partida'
+function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(p)) } catch { /* sin guardado */ } }
+function cargado() { try { const t = localStorage.getItem(CLAVE); return t ? JSON.parse(t) : null } catch { return null } }
 function nuevaEspecie() { p = nuevaPartida(); if (import.meta.env.DEV && location.hash) { if (location.hash === '#colonia') p.pegadas = 5; else p.cuerpo = location.hash.slice(1) as any; p.lin[0].pool.forEach(g => { g.flagelo = 0.5; g.clorofila = 0.4; g.ocelo = 0.3; g.coraza = 0.3 }) } empezarVida() } // (solo para probar: #fronda, #esfera…)
 
 function hud() {
@@ -62,7 +72,8 @@ function hud() {
   barra('bEnergia', v.yo.e / sy.emax * 100); barra('bVida', 100 - v.edad / B.vida.segundos * 100)
   $('gen').textContent = `Capítulo ${p.gen} de ${B.generaciones + B.etapasCuerpo} · hace ${miles(p.hace)} millones de años`
   const mias = v.cels.filter(c => c.lin === 0).length
-  $('linaje').textContent = `Tu linaje: ${mias} ${p.cuerpo ? (mias === 1 ? 'cuerpo' : 'cuerpos') : mias === 1 ? 'célula' : 'células'}${v.yo.pegadas ? ` · ${v.yo.pegadas + 1} pegadas a ti` : ''}${v.yoHab.divisiones ? '' : ' · divídete (E) para heredar'}`
+  $('linaje').textContent = `Tu linaje: ${mias} ${p.cuerpo ? (mias === 1 ? 'cuerpo' : 'cuerpos') : mias === 1 ? 'célula' : 'células'}${v.yo.pegadas ? ` · ${v.yo.pegadas + 1} pegadas a ti` : ''}`
+  $('reto').textContent = p.reto
   const caz = p.lin.filter((L, k) => !L.extinta && v.cels.some(c => c.lin === k && st(c).engulle))
   $('rol').textContent = caz.length ? `Ya hay cazadoras: ${caz.map(L => L.plural).join(', ')}` : 'Todo es calma: nadie se come a nadie'
   $('zona').textContent = (v.yo.z < B.mundo.zonas.orilla ? '¡EN LA ARENA!' : ZONA[zona(v.yo.z)]) + (enFrio(v.yo.z) ? ' · AGUA HELADA' : '') + (p.acidos.some(a => Math.hypot(a.x - v.yo.x, a.z - v.yo.z) < a.r) ? ' · ÁCIDO' : '') + (v.yo.virus && v.yo.virus > 0 ? ' · VIRUS' : '') + (v.dia < 0.3 ? ' · NOCHE' : '') + (p.oxidado && v.yo.z < B.mundo.zonas.barro && v.yo.g.respira < 0.5 ? ' · OXÍGENO' : '')
@@ -106,12 +117,15 @@ function mostrarSalto() {
 }
 
 function iniciar(d: any) {
-  if (d?.p?.amb && d.p.lin?.[0]?.pool && d.p.hace) { p = d.p; empezarVida() } else nuevaEspecie()
+  const guardada = d?.p ?? cargado()
+  if (guardada?.amb && guardada.lin?.[0]?.pool && guardada.hace && guardada.reto) { p = guardada; empezarVida() } else nuevaEspecie()
+  setTimeout(() => $('ayuda').classList.add('oculta'), 30000) // la ayuda se esconde sola; H la vuelve a mostrar
   hot?.snapshot(() => ({ p }))
   let t0 = performance.now(), cuadro = 0
   const loop = (t: number) => {
     const dt = Math.min(0.05, (t - t0) / 1000); t0 = t
-    if (modo === 'jugar') {
+    if (pausa) vista.dibujar(p, v)
+    else if (modo === 'jugar') {
       const k = (c: string) => teclas.has(c) ? 1 : 0
       const jm = Math.hypot(joy.x, joy.z) > 0.25
       let mx = k('KeyD') + k('ArrowRight') - k('KeyA') - k('ArrowLeft') + (jm ? joy.x : 0), mz = k('KeyS') + k('ArrowDown') - k('KeyW') - k('ArrowUp') + (jm ? joy.z : 0)
