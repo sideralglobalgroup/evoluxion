@@ -1,7 +1,7 @@
 // Dibujo 3D simple de la sopa primitiva. Solo lee el estado; nunca cambia las reglas.
 import * as THREE from 'three'
 import B from '../datos/balance.json'
-import type { Pieza } from '../sim/cuerpo'
+import { centro, type Pieza } from '../sim/cuerpo'
 import { rad, st, esCuerpo, planoLin, planoDe, claveDe, simDe, nDe, rondas, U, radio, fondoY, parejaDe, type Partida, type Vida, type Cel } from '../sim/mundo'
 
 const AGUA = 0x0d4a6e, VERDE = new THREE.Color(0x3cbf4a), OSCURO = new THREE.Color(0x3a2410), VIRUS = new THREE.Color(0xb040ff)
@@ -101,8 +101,9 @@ export class Vista {
     const inst = muchas ? new THREE.InstancedMesh(this.geo.celula, this.mCelula, np * porPieza) : null, M = new THREE.Matrix4(), C = new THREE.Color(), q = new THREE.Quaternion(), e = new THREE.Vector3()
     const lado = muchas ? 1.15 / Math.cbrt(porPieza) : 1
     let k = 0
+    const [cx, cz] = centro(P, np)
     for (let i = 0; i < np; i++) {
-      const { p: [x, y, z], t } = P[i], sc = tam[t] ?? [1, 1, 1]
+      const { p: [x0, y, z0], t } = P[i], x = x0 - cx, z = z0 - cz, sc = tam[t] ?? [1, 1, 1]
       if (inst) for (let j = 0; j < porPieza; j++) { // repartidas dentro de la pieza, sin huecos
         const u = Math.random() * 2 - 1, a = Math.random() * 6.283, rr = Math.cbrt(Math.random()) * 1.1, h = Math.sqrt(1 - u * u) * rr
         M.compose(new THREE.Vector3(x + Math.cos(a) * h * sc[0], y + u * rr * sc[1], z + Math.sin(a) * h * sc[2]), q, e.set(lado, lado, lado)); inst.setMatrixAt(k, M)

@@ -101,7 +101,8 @@ function stBase(c: Cel) {
   const vel = Math.max(0.5, Math.min(4, 0.7 + 0.6 * t('nadar') + 0.35 * t('aleta') + 0.12 * t('cilio') + 0.15 * t('pata') - 0.03 * n)) * (t('pared') > n / 2 ? 0.8 : 1)
   return { ...s, vel, emax: s.emax * n * 0.35 * f * (1 + 0.05 * t('reserva')), gasto: s.gasto * n * 0.3 * f, luz: s.luz * n * 0.15 + 0.5 * t('verde'), vision: s.vision + 2 + 4 * t('ojo'), quimio: s.quimio + 2 + 4 * t('antena'), engulle: t('boca') > 0 || t('pinza') > 0 || c.g.membrana >= 0.3, ratio: 1.2 - 0.1 * Math.min(2, t('pinza')), filtra: 1 + 0.1 * t('cilio') }
 }
-export const rad = (c: Cel) => esCuerpo(c) ? U * ancho(planoDe(c), nDe(c)) * (1 + 0.02 * rondas(c)) * (c.mengua ?? 1) : c.pegadas && planoLin(c.lin).length ? U * ancho(planoLin(c.lin), c.pegadas + 1) * (c.mengua ?? 1) : radio(c.g, c.e) * (1 + 0.55 * Math.sqrt(c.pegadas ?? 0)) * (c.mengua ?? 1)
+// un cuerpo recién nacido (de 1 o pocas células) mide lo mismo que una colonia de esas células: nunca menos
+export const rad = (c: Cel) => esCuerpo(c) ? Math.max(U * ancho(planoDe(c), nDe(c)) * (1 + 0.02 * rondas(c)), radio(c.g, c.e) * (1 + 0.55 * Math.sqrt(nDe(c) - 1))) * (c.mengua ?? 1) : c.pegadas && planoLin(c.lin).length ? U * ancho(planoLin(c.lin), c.pegadas + 1) * (c.mengua ?? 1) : radio(c.g, c.e) * (1 + 0.55 * Math.sqrt(c.pegadas ?? 0)) * (c.mengua ?? 1)
 export const radio = (g: Genes, e: number) => 0.32 * Math.sqrt(g.tamano) * (0.75 + 0.5 * Math.max(0, Math.min(1, e / (100 * g.tamano))))
 let amb: Ambiente = { fum: [], frioZ: B.mundo.frio.z, luz: 1, ola: 1 }
 export const enLuz = (z: number) => z < Z.superficie
@@ -268,8 +269,9 @@ export function puedeEngullir(p: Partida, a: Cel, b: Cel, cels?: Cel[]) {
 // La fusión no está desde el inicio: aparece a mitad del primer tramo, y después sigue siempre (también cuando ya hay cazadoras).
 let fusionLista = false
 export function puedeFundir(p: Partida, a: Cel, b: Cel) {
-  // un cuerpo también absorbe a las células sueltas más chicas; a un cuerpo nadie lo absorbe así
-  return fusionLista && a.lin !== b.lin && !b.pegadas && !esCuerpo(b) && (esCuerpo(a) || !a.pegadas) && rad(a) >= rad(b) * 1.06 * (1 + 0.6 * duro(b))
+  // todas absorben con su membrana, sueltas, en colonia o en cuerpo (como las esponjas, que comen con las células de su borde):
+  // basta con ser bastante más grande. Lo único que no se absorbe así es un cuerpo ya formado (8 células o más): para eso hace falta boca.
+  return fusionLista && a.lin !== b.lin && !(esCuerpo(b) && nDe(b) >= 8) && rad(a) >= rad(b) * 1.06 * (1 + 0.6 * duro(b))
 }
 function fusiones(p: Partida, v: Vida, dt: number) {
   // de a poco: mientras se tocan, la grande le va chupando a la chica; la chica se encoge hasta ser un punto y desaparece.
@@ -289,6 +291,11 @@ function fusiones(p: Partida, v: Vida, dt: number) {
       c.mengua = (c.mengua ?? 1) * Math.sqrt(Math.max(0.01, c.e / e0))
       if (g === y) { v.pulso = 0.12; if (Math.random() < dt * 6) v.ruido.push('comer') }
       if (c.mengua > 0.12 && c.e > 0.5) continue
+      if (c.pegadas) { // a una colonia no se la traga entera de una: pierde una célula, y la siguiente vuelve a resistir
+        c.pegadas--; c.mengua = 1; c.e = Math.max(c.e, 1); v.bajas[c.lin].tragada = (v.bajas[c.lin].tragada ?? 0) + 1
+        if (c === y) aviso(v, `Una burbuja ${p.lin[g.lin].nombre} más grande se tragó una célula de tu colonia`)
+        continue
+      }
       c.vivo = false; v.hab[c.lin].murio++; v.bajas[c.lin].tragada = (v.bajas[c.lin].tragada ?? 0) + 1
       if (g === y) { v.yoHab.engullido++; v.ruido.push('tragar'); if (c.lin !== 0) narrar(p, v, 'fusion') }
       else v.hab[g.lin].engullido++

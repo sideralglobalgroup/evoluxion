@@ -86,7 +86,9 @@ export function plano(r: Receta): Pieza[] {
   }
   return P
 }
-export const ancho = (P: Pieza[], n: number) => { let m = 0; for (let i = 0; i < Math.min(n, P.length); i++) m = Math.max(m, Math.hypot(P[i].p[0], P[i].p[2])); return m + 1 }
+// el centro de lo que ya creció: un cuerpo de pocas células se mide y se dibuja alrededor de ellas, no del cuerpo adulto que todavía no existe
+export function centro(P: Pieza[], n: number): [number, number] { const k = Math.max(1, Math.min(n, P.length)); let x = 0, z = 0; for (let i = 0; i < k; i++) { x += P[i].p[0]; z += P[i].p[2] } return [x / k, z / k] }
+export const ancho = (P: Pieza[], n: number) => { const [cx, cz] = centro(P, n); let m = 0; for (let i = 0; i < Math.min(n, P.length); i++) m = Math.max(m, Math.hypot(P[i].p[0] - cx, P[i].p[2] - cz)); return m + 1 }
 export function cuenta(P: Pieza[], n: number) { const k: Record<string, number> = {}; for (let i = 0; i < Math.min(n, P.length); i++) k[P[i].t] = (k[P[i].t] ?? 0) + 1; return k }
 
 // Cómo se llama lo que salió (solo un nombre: el cuerpo es la receta).
