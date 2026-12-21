@@ -97,10 +97,10 @@ const cel = (lin: number, x: number, z: number, e: number, g: Genes, yo = false)
 const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.15
 // Copiar los genes nunca es perfecto: cada hija nace un poco distinta, al azar. Bajo estrés se copia peor.
 // A veces aparece algo nuevo (cualquier cosa, sirva o no).
-export function mutar(g0: Genes, estres: boolean): { g: Genes; nuevo?: keyof Genes } {
+export function mutar(g0: Genes, estres: boolean, nuevas = true): { g: Genes; nuevo?: keyof Genes } {
   const g = { ...g0 }, M = B.mutacion, R = B.rangos as any
   for (const k of Object.keys(g) as (keyof Genes)[]) if (g[k] >= 0.05) { g[k] = Math.max(R[k][0], Math.min(R[k][1], g[k] + gauss() * (estres ? M.sigmaEstres : M.sigma))); if (k !== 'tamano' && g[k] < 0.05) g[k] = 0 }
-  if (Math.random() < (estres ? M.nuevaEstres : M.nueva)) {
+  if (nuevas && Math.random() < (estres ? M.nuevaEstres : M.nueva)) {
     const faltan = (Object.keys(g) as (keyof Genes)[]).filter(k => g[k] < 0.05 && (k !== 'boca' || g.membrana >= 0.5))
     if (faltan.includes('adhesion')) faltan.push('adhesion', 'adhesion', 'adhesion') // no separarse bien es de los cambios más fáciles: la vida lo inventó más de 25 veces
     const k = faltan[Math.floor(Math.random() * faltan.length)]; if (k) { g[k] = M.valorNuevo; return { g, nuevo: k } }
@@ -249,7 +249,8 @@ function partir(p: Partida, v: Vida, c: Cel) {
   c.e *= 0.5
   // con pareja, la hija mezcla rasgo por rasgo lo de las dos madres
   const base = c.pareja ? mezclar(p, v, c, c.pareja) : c.g; c.pareja = undefined
-  const lugar = lugarEstres(p, v, c), m = mutar(base, !!lugar), h = cel(c.lin, c.x + azar(-0.6, 0.6), c.z + azar(-0.6, 0.6), c.e, m.g)
+  // en el primer capítulo todas son burbujas simples: lo nuevo (colas, sensores…) recién aparece después
+  const lugar = lugarEstres(p, v, c), m = mutar(base, !!lugar, p.gen > 1), h = cel(c.lin, c.x + azar(-0.6, 0.6), c.z + azar(-0.6, 0.6), c.e, m.g)
   v.cels.push(h); v.todas[c.lin].push(m.g)
   if (lugar) v.estres[c.lin]++
   if (m.nuevo) { v.novedades.push({ lin: c.lin, gen: m.nuevo, id: h.id }); if (c.yo) { aviso(v, `¡Tu hija nació distinta: con ${CUERPO[m.nuevo]}!`); narrar(p, v, 'mutante') } }
