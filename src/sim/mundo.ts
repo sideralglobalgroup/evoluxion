@@ -88,7 +88,7 @@ export function st(c: Cel) {
   const vel = Math.max(0.5, Math.min(4, 0.7 + 0.6 * t('nadar') + 0.35 * t('aleta') + 0.12 * t('cilio') + 0.15 * t('pata') - 0.03 * n)) * (t('pared') > n / 2 ? 0.8 : 1)
   return { ...s, vel, emax: s.emax * n * 0.35 * f * (1 + 0.05 * t('reserva')), gasto: s.gasto * n * 0.3 * f, luz: s.luz * n * 0.15 + 0.5 * t('verde'), vision: s.vision + 2 + 4 * t('ojo'), quimio: s.quimio + 2 + 4 * t('antena'), engulle: t('boca') > 0 || t('pinza') > 0 || c.g.membrana >= 0.3, ratio: 1.2 - 0.1 * Math.min(2, t('pinza')), filtra: 1 + 0.1 * t('cilio') }
 }
-export const rad = (c: Cel) => esCuerpo(c) ? U * ancho(planoLin(c.lin), nDe(c)) * (1 + 0.05 * rondas(c)) * (c.mengua ?? 1) : c.pegadas && planoLin(c.lin).length ? U * ancho(planoLin(c.lin), c.pegadas + 1) * (c.mengua ?? 1) : radio(c.g, c.e) * (1 + 0.55 * Math.sqrt(c.pegadas ?? 0)) * (c.mengua ?? 1)
+export const rad = (c: Cel) => esCuerpo(c) ? U * ancho(planoLin(c.lin), nDe(c)) * (1 + 0.02 * rondas(c)) * (c.mengua ?? 1) : c.pegadas && planoLin(c.lin).length ? U * ancho(planoLin(c.lin), c.pegadas + 1) * (c.mengua ?? 1) : radio(c.g, c.e) * (1 + 0.55 * Math.sqrt(c.pegadas ?? 0)) * (c.mengua ?? 1)
 export const radio = (g: Genes, e: number) => 0.32 * Math.sqrt(g.tamano) * (0.75 + 0.5 * Math.max(0, Math.min(1, e / (100 * g.tamano))))
 let amb: Ambiente = { fum: [], frioZ: B.mundo.frio.z, luz: 1, ola: 1 }
 export const enLuz = (z: number) => z < Z.superficie
