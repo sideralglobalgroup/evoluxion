@@ -1,5 +1,5 @@
 import B from './datos/balance.json'
-import { nuevaPartida, nuevaVida, actualizar, stats, st, fijarForma, esCuerpo, celulas, zona, ZONA, enFrio, fondoY, type Partida, type Vida, type Genes } from './sim/mundo'
+import { nuevaPartida, nuevaVida, actualizar, stats, st, fijarForma, esCuerpo, celulas, ACL_CORTO, zona, ZONA, enFrio, fondoY, type Partida, type Vida, type Genes } from './sim/mundo'
 import { saltar, especie, miles } from './sim/evolucion'
 import { FORMAS } from './sim/cuerpo'
 import { Vista } from './vista/vista3d'
@@ -80,6 +80,13 @@ function hud() {
   barra('bEnergia', v.yo.e / sy.emax * 100); barra('bVida', 100 - v.edad / B.vida.segundos * 100)
   $('gen').textContent = `Hace ${miles(Math.round(p.hace))} millones de años` // el reloj corre siempre: 1 segundo ≈ 1 millón de años
   const mias = v.cels.filter(c => c.lin === 0).length
+  { // lo aprendido en vida (se borra) vs. lo que ya está en tus genes (permanente)
+    const y = v.yo, ap = Object.entries(y.acl ?? {}).filter(([, x]) => x >= 0.02).sort((a, b) => b[1] - a[1]).map(([k, x]) => `${ACL_CORTO[k]} ${Math.round(x * 100 / 0.45)}%`)
+    const NG: Partial<Record<keyof Genes, string>> = { abrigo: 'escarcha', termo: 'brillo térmico', coraza: 'pared dura', pigmento: 'pigmento', flagelo: 'cola', ocelo: 'ojo', quimio: 'antenas', membrana: 'membrana', boca: 'boca', clorofila: 'verde', respira: 'respira oxígeno', adhesion: 'piel pegajosa' }
+    const gs = (Object.keys(NG) as (keyof Genes)[]).filter(k => y.g[k] >= 0.05).map(k => NG[k]!)
+    if (y.rec) { const AP: Record<string, string> = { pata: 'patas', pinza: 'pinzas', aleta: 'aletas', cola: 'cola', cilio: 'pelitos' }; for (const a of new Set(y.rec.ap)) if (AP[a]) gs.push(AP[a]); if (y.rec.piel !== 'blanda') gs.push(y.rec.piel === 'dura' ? 'coraza' : 'espinas') }
+    $('aprende').innerHTML = `<div><b>Aprendido en vida:</b> ${ap.join(' · ') || 'nada todavía'}</div><div class="gen"><b>En tus genes:</b> ${[...new Set(gs)].join(' · ') || 'nada nuevo'}</div>`
+  }
   $('linaje').textContent = `Tu linaje: ${mias} ${p.cuerpo ? (mias === 1 ? 'cuerpo' : 'cuerpos') : mias === 1 ? 'célula' : 'células'}${v.yo.pegadas ? ` · ${v.yo.pegadas + 1} pegadas a ti` : ''}${esCuerpo(v.yo) ? ` · tu cuerpo: ${celulas(v.yo).toLocaleString('es')} células` : ''}`
   const m = v.meta
   $('reto').innerHTML = m ? `${m.hecho ? '✔ ' : ''}${m.txt} <span class="barra"><i style="width:${Math.min(100, 100 * m.prog / m.n)}%"></i></span> ${Math.min(m.prog, m.n)}/${m.n}` : p.reto

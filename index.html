@@ -10,7 +10,7 @@ body{margin:0;height:100vh;overflow:hidden;font:15px/1.4 system-ui,sans-serif;co
 #hud b{font-size:17px}
 .fila{display:grid;grid-template-columns:110px 1fr;gap:6px;align-items:center;margin-top:4px;font-size:13px}
 .bar{height:10px;background:#ffffff22;border-radius:5px;overflow:hidden}.bar i{display:block;height:100%}
-#linaje,#rol{font-size:13px;margin-top:6px}#linaje{color:#ffe08a}#rol{color:#ffc0c0}
+#linaje,#rol{font-size:13px;margin-top:6px}#aprende{font-size:12px;margin-top:4px;line-height:1.45;color:#cfe8ff}#aprende b{color:#9fd4ff;font-weight:600;font-size:12px}#aprende .gen b{color:#b8f0a0}#linaje{color:#ffe08a}#rol{color:#ffc0c0}
 #rasgos{margin-top:6px}#rasgos small{color:#bcd}
 h4{margin:8px 0 0;font-size:13px;color:#9fd}
 #msg{position:fixed;left:50%;top:14px;transform:translateX(-50%);font-weight:700;font-size:18px;text-shadow:0 1px 4px #000;max-width:60vw;text-align:center}
@@ -49,7 +49,7 @@ body{touch-action:none}
 <div id="hud"><b id="gen"></b><div id="zona" style="color:#ffe08a;margin:4px 0"></div>
 <div class="fila"><span>Energía</span><div class="bar"><i id="bEnergia" style="background:#ffd24a"></i></div></div>
 <div class="fila"><span>Vida</span><div class="bar"><i id="bVida" style="background:#8fd3ff"></i></div></div>
-<div id="linaje"></div><div id="rol"></div><div id="reto"></div></div>
+<div id="linaje"></div><div id="aprende"></div><div id="rol"></div><div id="reto"></div></div>
 <div id="msg"></div>
 <div id="ayuda"><b>Mouse</b>: nadar hacia donde apuntas · <b>clic</b>: tragar · <b>clic derecho</b>: rápido · <b>rueda</b>: acercar<br><b>WASD</b>: nadar · <b>Shift</b>: rápido · <b>E</b>: dividirte (si tocas a una hermana, se juntan) · <b>Espacio</b>: tragar (si puedes).<br>
 Norte: la orilla y la luz. Sur: lo oscuro, el barro y el hielo. Si mueres, sigues en una hermana. Heredan las que sobreviven. <b>P</b>: pausa · <b>H</b>: ayuda.</div>

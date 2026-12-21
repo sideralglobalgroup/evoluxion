@@ -87,7 +87,9 @@ export const duro = (c: Cel) => { if (!esCuerpo(c)) return 0; const q = tejido(c
 export const U = 0.3 // tamaño de una célula dentro de un cuerpo o colonia
 export function st(c: Cel) {
   const s = stBase(c); if (!c.acl) return s
-  return { ...s, vel: s.vel * (1 + 0.35 * acl(c, 'nado')), gasto: s.gasto * (1 - 0.5 * acl(c, 'hambre')), vision: s.vision + 10 * acl(c, 'oscuro'), quimio: s.quimio + 10 * acl(c, 'oscuro') }
+  // mantener al cuerpo acostumbrado cuesta: cada cosa a la que estás acostumbrada del todo sube el gasto ~9% (comer poco, al revés, lo baja)
+  let carga = 0; for (const k in c.acl) if (k !== 'hambre') carga += c.acl[k]
+  return { ...s, vel: s.vel * (1 + 0.35 * acl(c, 'nado')), gasto: s.gasto * (1 + 0.2 * carga) * (1 - 0.5 * acl(c, 'hambre')), vision: s.vision + 10 * acl(c, 'oscuro'), quimio: s.quimio + 10 * acl(c, 'oscuro') }
 }
 function stBase(c: Cel) {
   const s = stats(c.g), k = c.pegadas ?? 0
@@ -155,10 +157,13 @@ function regalo(p: Partida, v: Vida, c: Cel) {
 // ACOSTUMBRARSE: porfiar en algo (frío, calor, sol, hambre, nadar mucho, el barro, la oscuridad…) cambia al cuerpo
 // durante su vida. No cambia los genes, pero las hijas heredan la mitad (como pasa de verdad con algunas marcas en el ADN),
 // y así aguantan lo suficiente para que, si por azar aparece una mutación que sirve ahí, tenga tiempo de esparcirse.
+export const ACL_CORTO: Record<string, string> = { frio: 'frío', calor: 'calor', acido: 'ácido', sol: 'sol', oxigeno: 'oxígeno', hambre: 'comer poco', nado: 'nadar', barro: 'barro', oscuro: 'oscuridad' }
 const ACL: Record<string, string> = { frio: 'al frío', calor: 'al calor', acido: 'al ácido', sol: 'al sol', oxigeno: 'al oxígeno', hambre: 'a comer poco: gastas menos energía', nado: 'a nadar mucho: eres más rápida', barro: 'a moverte en el barro', oscuro: 'a la oscuridad: percibes más lejos' }
 export const acl = (c: Cel, k: string) => c.acl?.[k] ?? 0
+// se gana más rápido de lo que se pierde: subir al tope toma ~45 s porfiando; perderlo todo, ~2 minutos lejos de ahí
+export const OLVIDO = 0.004
 function aclimata(v: Vida, c: Cel, k: string, dt: number) {
-  const a = (c.acl ??= {}), antes = a[k] ?? 0; a[k] = Math.min(0.45, antes + dt * 0.01)
+  const a = (c.acl ??= {}), antes = a[k] ?? 0; a[k] = Math.min(0.45, antes + dt * (0.01 + OLVIDO))
   if (c.yo && antes < 0.2 && a[k] >= 0.2) aviso(v, `Tu cuerpo se está acostumbrando ${ACL[k]}. Tus hijas heredarán un poco de eso`)
   return 1 - a[k]
 }
@@ -543,6 +548,8 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
   const vivas = v.cels.filter(c => c.vivo); armarGrilla(vivas); armarGrillaNut(v.nut)
   for (const c of vivas) {
     if (!c.vivo) continue
+    // lo acostumbrado se va perdiendo si ya no lo vives (lo que sí lo vive lo recupera en aclimata, más abajo)
+    if (c.acl) for (const k in c.acl) { c.acl[k] -= dt * OLVIDO; if (c.acl[k] <= 0) delete c.acl[k] }
     const g = c.g, s = st(c), h = c.yo ? v.yoHab : v.hab[c.lin], r = rad(c)
     c.cd -= dt
     if (c.virus && c.virus > 0) { c.virus -= dt; c.e -= 1.8 * dt; if (c.virus <= 0) { c.virus = -1; regalo(p, v, c) } if (c.e <= 0) ponCausa(c, 'Un virus te mató', 'virus') }
