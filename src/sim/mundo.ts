@@ -30,7 +30,7 @@ export function nuevaPartida() {
   const lin = ([['tu linaje', 'tus células', 0xff8a2a, -8], ['celeste', 'celestes', 0x8fdcff, -15], ['roja', 'rojas', 0xff6a6a, 11]] as [string, string, number, number][])
     .map(([nombre, plural, color, casa], k): Linaje => { const n = k ? B.mundo.porLinaje : B.mundo.clones; return { nombre, plural, color, casa, genes: { ...B.genes }, n, extinta: false, nace: 1, padre: -1, muere: 0, pool: Array.from({ length: n }, () => ({ ...B.genes })) } })
   return {
-    gen: 1, hace: 3900, oxigeno: 0, oxidado: false, acidos, inicial: { ...B.genes } as Genes, rocas, lin, caos: false,
+    gen: 1, hace: 3900, sigYo: null as Genes | null, oxigeno: 0, oxidado: false, acidos, inicial: { ...B.genes } as Genes, rocas, lin, caos: false,
     amb: { fum: B.mundo.fumarolas.map(f => [f[0], f[1]]), frioZ: B.mundo.frio.z, luz: 1, ola: 1 } as Ambiente,
     vistos: [] as string[], // frases del narrador que ya se dijeron (cada una una sola vez)
     historia: [] as { gen: number; texto: string[]; fin: string }[],
@@ -85,16 +85,18 @@ export function mutar(g0: Genes, estres: boolean): { g: Genes; nuevo?: keyof Gen
   for (const k of Object.keys(g) as (keyof Genes)[]) if (g[k] >= 0.05) { g[k] = Math.max(R[k][0], Math.min(R[k][1], g[k] + gauss() * (estres ? M.sigmaEstres : M.sigma))); if (k !== 'tamano' && g[k] < 0.05) g[k] = 0 }
   if (Math.random() < (estres ? M.nuevaEstres : M.nueva)) {
     const faltan = (Object.keys(g) as (keyof Genes)[]).filter(k => g[k] < 0.05 && (k !== 'boca' || g.membrana >= 0.5))
-    const k = faltan[Math.floor(Math.random() * faltan.length)]; if (k) { g[k] = 0.15; return { g, nuevo: k } }
+    const k = faltan[Math.floor(Math.random() * faltan.length)]; if (k) { g[k] = M.valorNuevo; return { g, nuevo: k } }
   }
   return { g }
 }
+// Cómo se ve cada rasgo, dicho corto.
+export const CUERPO: Record<keyof Genes, string> = { tamano: 'otro tamaño', flagelo: 'una cola', quimio: 'antenas para oler', clorofila: 'color verde que come luz', ocelo: 'un ojo rojo', membrana: 'una piel que se estira para tragar', boca: 'una boca', adhesion: 'piel pegajosa', pigmento: 'piel oscura contra el sol', termo: 'un brillo rojo que aguanta el calor', abrigo: 'escarcha que aguanta el frío', coraza: 'una pared dura', respira: 'puntos naranjos que usan oxígeno' }
 const ponCausa = (c: Cel, t: string, k: string) => { if (!c.causa) { c.causa = t; c.ck = k } }
 
 export function nuevaVida(p: Partida) {
   amb = p.amb
   const cels: Cel[] = [], emax = (k: number) => 100 * p.lin[k].genes.tamano
-  const pool0 = p.lin[0].pool, yo = cel(0, 0, -8, emax(0) * B.vida.energiaInicial, { ...pool0[Math.floor(Math.random() * pool0.length)] }, true); cels.push(yo)
+  const pool0 = p.lin[0].pool, yo = cel(0, 0, -8, emax(0) * B.vida.energiaInicial, { ...(p.sigYo ?? pool0[Math.floor(Math.random() * pool0.length)]) }, true); cels.push(yo); p.sigYo = null
   p.lin.forEach((L, k) => {
     if (L.extinta) return
     const cx = k ? azar(-25, 25) : 0
@@ -127,6 +129,7 @@ const FRASES: Record<string, string> = {
   erupcion: 'La roca escupe fuego. Las que estaban cerca no alcanzaron a entender.',
   tierra: 'La ola deja a una célula en la arena. Fuera del agua, la vida todavía no sabe existir.',
   colonia: 'Algunas hermanas ya no se separan. Juntas, aguantan más.',
+  mutante: 'Una hija nace distinta. Nadie lo eligió: fue un error al copiarse.',
   oxigeno: 'El agua ya no es la misma. El oxígeno quema por dentro a quien no sabe usarlo.',
 }
 function narrar(p: Partida, v: Vida, k: string) {
@@ -175,7 +178,7 @@ function partir(p: Partida, v: Vida, c: Cel) {
   const lugar = lugarEstres(p, v, c), m = mutar(c.g, !!lugar), h = cel(c.lin, c.x + azar(-0.6, 0.6), c.z + azar(-0.6, 0.6), c.e, m.g)
   v.cels.push(h); v.todas[c.lin].push(m.g)
   if (lugar) v.estres[c.lin]++
-  if (m.nuevo) v.novedades.push({ lin: c.lin, gen: m.nuevo, id: h.id })
+  if (m.nuevo) { v.novedades.push({ lin: c.lin, gen: m.nuevo, id: h.id }); if (c.yo) { aviso(v, `¡Tu hija nació distinta: con ${CUERPO[m.nuevo]}!`); narrar(p, v, 'mutante') } }
   if (c.yo) { v.yoHab.divisiones++; narrar(p, v, 'division'); v.ruido.push('dividir') } else v.hab[c.lin].divisiones++
 }
 

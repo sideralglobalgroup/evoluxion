@@ -1,7 +1,7 @@
 {
  "generaciones": 6,
  "vida": {
-  "segundos": 120,
+  "segundos": 210,
   "energiaInicial": 0.6,
   "multSprint": 2.5,
   "gestacion": 5
@@ -158,10 +158,11 @@
   ]
  },
  "mutacion": {
-  "sigma": 0.05,
-  "sigmaEstres": 0.12,
-  "nueva": 0.06,
-  "nuevaEstres": 0.15
+  "sigma": 0.08,
+  "sigmaEstres": 0.16,
+  "nueva": 0.12,
+  "nuevaEstres": 0.25,
+  "valorNuevo": 0.4
  },
  "simbiosis": {
   "prob": 0.15,

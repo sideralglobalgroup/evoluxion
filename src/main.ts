@@ -1,6 +1,6 @@
 import B from './datos/balance.json'
 import { nuevaPartida, nuevaVida, actualizar, stats, zona, ZONA, enFrio, fondoY, type Partida, type Vida, type Genes } from './sim/mundo'
-import { saltar, especie, media, miles } from './sim/evolucion'
+import { saltar, especie, miles } from './sim/evolucion'
 import { Vista } from './vista/vista3d'
 import { encender, ambiente, sonar } from './vista/sonido'
 
@@ -65,16 +65,17 @@ function arbol() {
 
 function mostrarSalto() {
   const fin = v.fin, r = saltar(p, v)
-  gAntes = { ...v.yo.g }; gDespues = media(p.lin[0].pool); morph = 0
-  const ultimo = r.multicelular || p.gen > B.generaciones
+  gAntes = { ...v.yo.g }; gDespues = { ...p.sigYo! }; morph = 0
+  const ultimo = r.multicelular || r.extinto || p.gen > B.generaciones
   modo = ultimo ? 'fin' : 'salto'
   const li = (a: string[]) => a.map(x => `<p>${esc(x)}</p>`).join('')
   const total = 3900 - p.hace
   $('panel').innerHTML = `<h2>${esc(fin)}</h2>
     <p class="tiempo">Pasan ${r.paso} millones de años. Lo que viste se repitió en miles de generaciones. Ahora: hace ${miles(p.hace)} millones de años.</p>
+    ${r.extinto ? '' : `<h3>Tu nueva célula</h3><div class="cuerpo">${li(r.cuerpo)}</div>`}
     ${li(r.causas)}${r.eco.length ? `<h3>El resto del mar</h3>${li(r.eco)}` : ''}${r.mar.length ? `<h3>El mar cambia</h3>${li(r.mar)}` : ''}${r.dato ? `<p class="dato">Dato real: ${esc(r.dato)}</p>` : ''}
-    ${ultimo ? `<h2>${r.multicelular ? 'Nace el primer cuerpo' : 'Fin de esta historia'}</h2>
-      <p>${r.multicelular ? 'Tus células ya no se separan nunca. Se reparten el trabajo y viven como una sola. Es el primer ser de muchas células: aquí termina la etapa de la célula.' : 'Tu linaje sigue siendo de células sueltas. El mar seguirá sin ti… o contigo, si lo intentas de nuevo.'}</p>
+    ${ultimo ? `<h2>${r.multicelular ? 'Nace el primer cuerpo' : r.extinto ? 'Tu linaje se extinguió' : 'Fin de esta historia'}</h2>
+      <p>${r.extinto ? 'No quedó ninguna de tus células. Les pasa a casi todas las especies: el mar sigue sin ti.' : r.multicelular ? 'Tus células ya no se separan nunca. Se reparten el trabajo y viven como una sola. Es el primer ser de muchas células: aquí termina la etapa de la célula.' : 'Tu linaje sigue siendo de células sueltas. El mar seguirá sin ti… o contigo, si lo intentas de nuevo.'}</p>
       <p>${r.multicelular ? `Tu linaje tardó ${miles(total)} millones de años en llegar aquí. A la vida real, pasar de una célula a un cuerpo le tomó unos 2.000 millones.` : `Pasaron ${miles(total)} millones de años. A la vida real le tomó unos 2.000 millones juntar células en un cuerpo.`}</p>
       <p class="esp">${esc(especie(p))}</p><h3>El árbol de la vida</h3>${arbol()}
       <button id="otra">Empezar otra vez desde la célula</button>` : `<button id="seguir">Seguir con una descendiente</button>`}`

@@ -2,7 +2,7 @@
 // y solo heredan las que sobreviven (selección natural) o las que tuvieron suerte (deriva).
 // También cambia el mar, nacen especies nuevas y otras se extinguen.
 import B from '../datos/balance.json'
-import { azar, type Partida, type Vida, type Genes, type Linaje } from './mundo'
+import { azar, CUERPO, type Partida, type Vida, type Genes, type Linaje } from './mundo'
 
 export const NOMBRE: Record<keyof Genes, string> = {
   tamano: 'Tamaño', flagelo: 'Flagelo (cola para nadar)', quimio: 'Sensores químicos', clorofila: 'Clorofila (energía de la luz)',
@@ -86,7 +86,7 @@ const EVENTOS: { txt: string; ok: (p: Partida) => boolean; hacer: (p: Partida) =
 const NUEVAS: [string, string, number][] = [['violeta', 'violetas', 0xb48cff], ['dorada', 'doradas', 0xffd04a], ['turquesa', 'turquesas', 0x40e0c0], ['rosada', 'rosadas', 0xff9ad5], ['gris', 'grises', 0xb0b8c0], ['verde agua', 'verde agua', 0x8fffb0]]
 
 export function saltar(p: Partida, v: Vida) {
-  const antes = { ...p.lin[0].genes }, causas: string[] = [], eco: string[] = [], mar: string[] = [], temas: string[] = []
+  const antes = { ...v.yo.g }, causas: string[] = [], eco: string[] = [], mar: string[] = [], temas: string[] = []
   const div = v.yoHab.divisiones, vivasDe = (k: number) => v.cels.filter(c => c.lin === k)
   const L0 = p.lin[0], mias = vivasDe(0)
   if (div) {
@@ -187,6 +187,17 @@ export function saltar(p: Partida, v: Vida) {
   const posibles = EVENTOS.filter(e => e.ok(p))
   if (!granCambio && posibles.length && Math.random() < 0.85) { const e = posibles[Math.floor(Math.random() * posibles.length)]; e.hacer(p); mar.push(e.txt) }
 
+  // tu próxima célula: una de las que heredaron, al azar. Se compara con la de ahora.
+  const extinto = mias.length === 0
+  if (extinto) { L0.extinta = true; L0.muere = p.gen; temas.unshift('extincion') }
+  const sig = { ...L0.pool[Math.floor(Math.random() * L0.pool.length)] }; p.sigYo = sig
+  const cuerpo: string[] = []
+  for (const k of claves(sig)) {
+    const a = antes[k], b = sig[k]
+    if (a < 0.05 && b >= 0.05) cuerpo.push(`Naciste con ${CUERPO[k]}.`)
+    else if (a >= 0.05 && b < 0.05) cuerpo.push(`Ya no tienes ${CUERPO[k]}.`)
+    else if (Math.abs(b - a) > 0.06) cuerpo.push(k === 'tamano' ? (b > a ? 'Eres más grande.' : 'Eres más chica.') : `${b > a ? 'Más' : 'Menos'}: ${CUERPO[k]}.`)
+  }
   // pasa el tiempo
   const paso = 10 * Math.round(azar(20, 30)); p.hace -= paso
 
@@ -196,7 +207,7 @@ export function saltar(p: Partida, v: Vida) {
   const d = dato(p, temas)
   p.historia.push({ gen: p.gen, texto: [...causas, ...eco, ...mar], fin: v.fin })
   p.gen++
-  return { antes, causas, eco, mar, multicelular, paso, dato: d }
+  return { antes, causas, eco, mar, multicelular, extinto, paso, dato: d, cuerpo: cuerpo.length ? cuerpo : ['Naciste igual a tu madre: esta vez no cambió nada.'] }
 }
 
 // En qué se está convirtiendo tu linaje.

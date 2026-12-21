@@ -105,11 +105,11 @@ export class Vista {
       if (!o) { o = this.celda(c); this.mallas.set(c.id, o); this.esc.add(o) }
       const g = c.g, r = radio(g, c.e), q = (n: string) => o!.getObjectByName(n)!, todos = (n: string, f: (m: THREE.Object3D) => void) => o!.children.forEach(m => m.name === n && f(m))
       o.position.set(c.x, fondoY(c.z) + 0.2 + Math.sin(t * 1.5 + c.id) * 0.05, c.z); o.rotation.y = c.dir; o.scale.setScalar(r); if (c.gesta > 0) { const k = 1 - c.gesta / B.vida.gestacion; o.scale.set(r * (1 + 0.6 * k), r * (1 - 0.15 * k), r * (1 - 0.1 * k)) }
-      const piel = q('cuerpo') as THREE.Mesh; (piel.material as THREE.MeshLambertMaterial).color.setHex(p.lin[c.lin].color).lerp(VERDE, Math.min(1, g.clorofila)).lerp(OSCURO, Math.min(0.7, g.pigmento * 0.6))
-      todos('antena', a => { a.visible = g.quimio >= 0.1; a.scale.set(1, 1, 0.5 + g.quimio) }); todos('mito', m => m.visible = g.respira >= 0.1)
+      const piel = q('cuerpo') as THREE.Mesh; (piel.material as THREE.MeshLambertMaterial).color.setHex(p.lin[c.lin].color).lerp(VERDE, Math.min(1, g.clorofila * 1.6)).lerp(OSCURO, Math.min(0.75, g.pigmento * 1.2))
+      todos('antena', a => { a.visible = g.quimio >= 0.1; a.scale.set(1.5, 1.5, 0.9 + 1.2 * g.quimio) }); todos('mito', m => { m.visible = g.respira >= 0.1; m.scale.setScalar(1 + g.respira) })
       const mb = Math.min(1, g.membrana); q('cuerpo').scale.set(1 + 0.14 * mb * Math.sin(t * 5 + c.id), 1, 1 + 0.14 * mb * Math.cos(t * 4 + c.id))
       const f = q('flag'); f.visible = g.flagelo >= 0.05; f.scale.set(1, 1, 0.6 + 1.6 * g.flagelo); f.rotation.y = Math.sin(t * 12 + c.id) * 0.4
-      const e = q('ojo'); e.visible = g.ocelo >= 0.1; e.scale.setScalar(0.6 + g.ocelo)
+      const e = q('ojo'); e.visible = g.ocelo >= 0.1; e.scale.setScalar(0.9 + g.ocelo)
       q('boca').visible = g.boca >= 0.5
       q('coraza').visible = g.coraza >= 0.1; q('coraza').scale.setScalar(0.97 + 0.1 * g.coraza); q('escarcha').visible = g.abrigo >= 0.1; q('escarcha').scale.setScalar(0.9 + 0.2 * g.abrigo); q('brillo').visible = g.termo >= 0.1; q('brillo').scale.setScalar(1.05 + 0.15 * g.termo)
       q('escarcha').rotation.y = t * 0.3
@@ -146,7 +146,7 @@ export class Vista {
     this.hemi.intensity = 1.8 - 1.3 * hondo
     const fog = this.esc.fog as THREE.Fog; fog.near = 17; fog.far = 24 + sy.vision * 1.2
     const lejos = primerPlano ? 0.35 : 1
-    this.cam.position.lerp(new THREE.Vector3(yo.x, yy + 13 * lejos + 1, yo.z + 9 * lejos + 1.5), primerPlano ? 0.08 : 0.15)
+    this.cam.position.lerp(new THREE.Vector3(yo.x, yy + 9 * lejos + 1, yo.z + 6 * lejos + 1.5), primerPlano ? 0.08 : 0.15)
     this.cam.lookAt(yo.x, yy + 0.2, yo.z)
     this.r.render(this.esc, this.cam)
   }
