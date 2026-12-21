@@ -438,7 +438,7 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
   if (ent.comer && yo.cd <= 0) {
     yo.cd = 0.5
     const r = rad(yo), otra = v.cels.filter(o => o.vivo && !o.yo && dist(o, yo) < r + rad(o) + 0.35).sort((a, b) => dist(a, yo) - dist(b, yo))[0]
-    if (!sy.engulle) { if (otra && !p.cuerpo && (otra.lin === 0 ? rad(yo) >= rad(otra) * 1.06 : puedeFundir(p, yo, otra))) aviso(v, otra.lin === 0 ? 'Absorbes a tu hermana…' : 'La vas absorbiendo…'); else if (otra) aviso(v, 'Es más grande que tú: no puedes absorberla') }
+    if (!sy.engulle) { /* sin boca: absorber se ve (la otra se encoge), no hace falta decirlo */ }
     else if (!otra) { /* nada que tragar */ }
     else if (!puedeEngullir(p, yo, otra, v.cels)) aviso(v, 'Es muy grande para envolverla')
     else engullir(p, v, yo, otra)
