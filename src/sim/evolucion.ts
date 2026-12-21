@@ -215,7 +215,9 @@ export function saltar(p: Partida, v: Vida) {
 
   // ¿nació un cuerpo de muchas células?
   // las hijas pegadas dejan de separarse; si no pasó antes, al final de la era de las células pasa igual (en alguna descendiente)
-  const multicelular = !p.cuerpo && !extinto && ((L0.genes.adhesion >= 0.5 && mias.length >= 6 && div > 0) || p.gen >= B.generaciones)
+  const peg = v.yo.vivo ? v.yo.pegadas ?? 0 : 0; p.pegadas = peg
+  if (peg && !p.cuerpo) causas.push(`Tu colonia llegó a ${peg + 1} células pegadas. Tus descendientes siguen pegándose así.`)
+  const multicelular = !p.cuerpo && !extinto && (peg >= 7 || p.gen >= B.generaciones)
   let forma = ''
   if (multicelular) {
     p.cuerpo = formaDe(L0.genes); forma = p.cuerpo

@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import B from '../datos/balance.json'
 import { forma3d, nCel, tipos, type Forma } from '../sim/cuerpo'
-import { rad, st, esCuerpo, fondoY, parejaDe, type Partida, type Vida, type Cel } from '../sim/mundo'
+import { rad, st, esCuerpo, radio, fondoY, parejaDe, type Partida, type Vida, type Cel } from '../sim/mundo'
 
 const AGUA = 0x0d4a6e, VERDE = new THREE.Color(0x3cbf4a), OSCURO = new THREE.Color(0x3a2410), VIRUS = new THREE.Color(0xb040ff)
 const lam = (c: number, o: object = {}) => new THREE.MeshLambertMaterial({ color: c, ...o })
@@ -91,8 +91,8 @@ export class Vista {
   }
 
   // Un cuerpo de muchas células, armado con las reglas de su forma. Cada célula tiene su trabajo (y su color).
-  cuerpo(c: Cel, f: Forma, color: number) {
-    const g = new THREE.Group(), n = nCel(c.g), P = forma3d(f, n), T = tipos(c.g, n)
+  cuerpo(c: Cel, f: Forma, color: number, n = nCel(c.g)) {
+    const g = new THREE.Group(), P = forma3d(f, n), T = tipos(c.g, n)
     const orden = P.map((q, i) => i).sort((a, b) => f === 'filamento' ? a - b : Math.hypot(P[b][0], P[b][2]) - Math.hypot(P[a][0], P[a][2]))
     if (f === 'filamento') { orden.reverse() } // en el hilo, la cola va atrás y la cabeza adelante
     const col: Record<string, number> = { base: color, nadar: color, verde: 0x3cbf4a, pared: 0x8a8070, boca: 0x7a1a2a, ojo: color }
@@ -131,11 +131,11 @@ export class Vista {
     for (const c of v.cels) {
       vivos.add(c.id)
       let o = this.mallas.get(c.id)
-      if (esCuerpo(c)) {
-        // los cuerpos se rearman si cambian sus genes (al transformarse entre capítulos)
-        const f = p.cuerpo as Forma, n = nCel(c.g), clave = `${f}:${n}:${tipos(c.g, n).join('')}`
-        if (!o || o.userData.clave !== clave) { if (o) this.esc.remove(o); o = this.cuerpo(c, f, p.lin[0].color); this.mallas.set(c.id, o); this.esc.add(o) }
-        o.position.set(c.x, fondoY(c.z) + 0.15, c.z); o.rotation.y = c.dir; o.scale.setScalar(0.28 * (c.yo ? 1 + v.pulso : 1) * (c.gesta > 0 ? 1 + 0.25 * (1 - c.gesta / B.vida.gestacion) : 1))
+      if (esCuerpo(c) || c.pegadas) {
+        // los cuerpos se rearman si cambian sus genes (al transformarse entre capítulos); una colonia, al crecer
+        const col = !esCuerpo(c), f = (col ? (c.pegadas! < 7 ? 'lamina' : 'esfera') : p.cuerpo) as Forma, n = col ? c.pegadas! + 1 : nCel(c.g), clave = `${f}:${n}:${tipos(c.g, n).join('')}`
+        if (!o || o.userData.clave !== clave) { if (o) this.esc.remove(o); o = this.cuerpo(c, f, p.lin[0].color, n); this.mallas.set(c.id, o); this.esc.add(o) }
+        o.position.set(c.x, fondoY(c.z) + 0.15, c.z); o.rotation.y = c.dir; o.scale.setScalar((col ? radio(c.g, c.e) : 0.28) * (c.yo ? 1 + v.pulso : 1) * (c.gesta > 0 ? 1 + 0.25 * (1 - c.gesta / B.vida.gestacion) : 1))
         for (const m of o.children) { const b = m.userData.base as number[] | undefined; if (!b) continue
           if (f === 'filamento') m.position.x = b[0] + Math.sin(t * 4 - b[2] * 0.6 + c.id) * 0.6 // el hilo ondula
           else if (f === 'fronda') m.position.x = b[0] + Math.sin(t * 1.2 + b[1] * 0.4 + c.id) * 0.15 * b[1] // la fronda se mece
