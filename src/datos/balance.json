@@ -1,0 +1,158 @@
+{
+ "generaciones": 6,
+ "vida": {
+  "segundos": 120,
+  "energiaInicial": 0.6,
+  "multSprint": 2.5
+ },
+ "mundo": {
+  "tam": 80,
+  "clones": 4,
+  "porLinaje": 8,
+  "maxPorLinaje": 28,
+  "rocas": 28,
+  "fumarolas": [
+   [
+    -22,
+    6
+   ],
+   [
+    18,
+    0
+   ],
+   [
+    -2,
+    15
+   ],
+   [
+    24,
+    17
+   ]
+  ],
+  "nutrientesPorSeg": 7,
+  "vidaNutriente": 45,
+  "maxNutrientes": 520,
+  "nutriente": 6,
+  "zonas": {
+   "superficie": -22,
+   "oscuro": -4,
+   "barro": 24,
+   "orilla": -37
+  },
+  "erupcion": {
+   "cada": [
+    16,
+    34
+   ],
+   "aviso": 3,
+   "dura": 2.5,
+   "radio": 4.5,
+   "dano": 45
+  },
+  "apagon": {
+   "prob": 0.012,
+   "dura": 25
+  },
+  "uv": 2.5,
+  "corriente": 1.5,
+  "lentoBarro": 0.5,
+  "frio": {
+   "z": 29,
+   "dano": 5,
+   "rico": 3
+  },
+  "acido": {
+   "n": 6,
+   "radio": [
+    2.5,
+    4.5
+   ],
+   "dano": 6
+  },
+  "olaPorSeg": 4,
+  "calor": {
+   "radio": 3.2,
+   "dano": 9,
+   "rico": 2.5
+  },
+  "ola": {
+   "cada": [
+    14,
+    28
+   ],
+   "aviso": 2,
+   "dura": 1.4,
+   "fuerza": 7,
+   "seca": 10
+  }
+ },
+ "genes": {
+  "tamano": 0.6,
+  "flagelo": 0.1,
+  "quimio": 0,
+  "clorofila": 0,
+  "ocelo": 0,
+  "membrana": 0,
+  "boca": 0,
+  "adhesion": 0,
+  "pigmento": 0,
+  "termo": 0,
+  "abrigo": 0,
+  "coraza": 0
+ },
+ "rangos": {
+  "tamano": [
+   0.4,
+   2.5
+  ],
+  "flagelo": [
+   0,
+   2
+  ],
+  "quimio": [
+   0,
+   1.5
+  ],
+  "clorofila": [
+   0,
+   1.5
+  ],
+  "ocelo": [
+   0,
+   1.5
+  ],
+  "membrana": [
+   0,
+   1.5
+  ],
+  "boca": [
+   0,
+   1.5
+  ],
+  "adhesion": [
+   0,
+   1.2
+  ],
+  "pigmento": [
+   0,
+   1.5
+  ],
+  "termo": [
+   0,
+   1.5
+  ],
+  "abrigo": [
+   0,
+   1.5
+  ],
+  "coraza": [
+   0,
+   1.5
+  ]
+ },
+ "ritmoEvolucion": 0.18,
+ "mutacion": {
+  "base": 0.12,
+  "porHabito": 0.4
+ }
+}

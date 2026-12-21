@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Desvía la evolución</title>
+<meta name="claude:search" content="Prototipo 3D de un juego de evolución que parte en la sopa primitiva: eres una célula entre otras idénticas, absorbes nutrientes de fumarolas y te divides. Las habilidades aparecen por mutación al azar y tus hábitos deciden si se quedan; poco a poco aparecen depredadoras, células verdes o colonias, y algunas especies se extinguen. Simulador de evolución.">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;height:100vh;overflow:hidden;font:15px/1.4 system-ui,sans-serif;color:#eaf6ff;background:#0d4a6e}
+#mar{position:fixed;inset:0}
+#hud{position:fixed;left:12px;top:12px;width:360px;background:#062a40d9;padding:10px 12px;border-radius:10px}
+#hud b{font-size:17px}
+.fila{display:grid;grid-template-columns:110px 1fr;gap:6px;align-items:center;margin-top:4px;font-size:13px}
+.bar{height:10px;background:#ffffff22;border-radius:5px;overflow:hidden}.bar i{display:block;height:100%}
+#linaje,#rol{font-size:13px;margin-top:6px}#linaje{color:#ffe08a}#rol{color:#ffc0c0}
+#rasgos{margin-top:6px}#rasgos small{color:#bcd}
+h4{margin:8px 0 0;font-size:13px;color:#9fd}
+#msg{position:fixed;left:50%;top:14px;transform:translateX(-50%);font-weight:700;font-size:18px;text-shadow:0 1px 4px #000;max-width:60vw;text-align:center}
+#ayuda{position:fixed;left:12px;bottom:12px;background:#062a40d9;padding:8px 12px;border-radius:10px;font-size:13px;max-width:560px}
+#panel{position:fixed;right:16px;top:16px;bottom:16px;width:min(480px,92vw);overflow:auto;background:#f5fbff;color:#10263a;padding:16px 18px;border-radius:12px}
+#panel h2{margin:0 0 6px;font-size:22px}#panel h3{margin:12px 0 4px;font-size:15px}#panel ul{margin:0;padding-left:18px}#panel li{margin:4px 0}#panel p{line-height:1.5;margin:6px 0;font-family:Georgia,serif;font-size:15px}
+.esp{font-size:18px;font-weight:700;color:#0a6a4a}
+table{border-collapse:collapse;margin:8px 0}td,th{padding:3px 8px;border-bottom:1px solid #d5e3ee;text-align:left}
+button{font:inherit;font-weight:600;margin-top:12px;min-height:44px;padding:6px 16px;border:0;border-radius:8px;background:#1d6fd8;color:#fff;cursor:pointer}
+#joy,.tb{display:none}
+.tactil #joy{display:block;position:fixed;left:24px;bottom:24px;width:130px;height:130px;border-radius:50%;background:#ffffff22;border:2px solid #ffffff55;touch-action:none}
+#bola{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:#ffffffaa}
+.tactil .tb{display:block;position:fixed;right:24px;width:84px;height:84px;border-radius:50%;border:0;font:700 14px system-ui;color:#fff;touch-action:none;margin:0}
+.tactil #bDiv{bottom:130px;background:#1d9f5acc}.tactil #bComer{bottom:30px;background:#c0392bcc}
+.tactil #ayuda{display:none}.tactil #hud{transform:scale(.72);transform-origin:top left}
+body{touch-action:none}
+</style></head><body>
+<div id="mar"></div>
+<div id="hud"><b id="gen"></b><div id="zona" style="color:#ffe08a;margin:4px 0"></div>
+<div class="fila"><span>Energía</span><div class="bar"><i id="bEnergia" style="background:#ffd24a"></i></div></div>
+<div class="fila"><span>Vida</span><div class="bar"><i id="bVida" style="background:#8fd3ff"></i></div></div>
+<div id="linaje"></div><div id="rol"></div></div>
+<div id="msg"></div>
+<div id="ayuda"><b>WASD o flechas</b>: nadar · <b>Shift</b>: más rápido · <b>E</b>: dividirte · <b>Espacio</b>: envolver a otra célula (solo si te aparece la membrana flexible).<br>
+<b>Norte</b>: subes por la ladera hacia la orilla: cada vez más luz y restos que trae la ola, pero el sol quema. <b>Sur</b>: bajas a lo oscuro (fumarolas con comida, calor y explosiones) y al barro (te escondes, pero vas lento). Al fondo de todo, agua helada con comida rica. Junto a las fumarolas, minerales ricos pero quemas: entra, come rápido y sal. Cuidado con las olas en la orilla. Las <b>manchas verdes</b> son ácido.<br>
+Todo aparece por mutación al azar; lo que vives decide qué se queda. Solo heredas si te divides.</div>
+<div id="joy"><div id="bola"></div></div><button class="tb" id="bDiv">Dividir</button><button class="tb" id="bComer">Envolver</button>
+<div id="panel" hidden></div>
+<script type="module" src="/src/main.ts"></script>
+</body></html>

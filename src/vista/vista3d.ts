@@ -1,0 +1,138 @@
+// Dibujo 3D simple de la sopa primitiva. Solo lee el estado; nunca cambia las reglas.
+import * as THREE from 'three'
+import B from '../datos/balance.json'
+import { radio, stats, fondoY, type Partida, type Vida, type Cel } from '../sim/mundo'
+
+const AGUA = 0x0d4a6e, VERDE = new THREE.Color(0x3cbf4a)
+const lam = (c: number, o: object = {}) => new THREE.MeshLambertMaterial({ color: c, ...o })
+
+export class Vista {
+  r = new THREE.WebGLRenderer({ antialias: true })
+  esc = new THREE.Scene()
+  cam = new THREE.PerspectiveCamera(50, 1, 0.3, 300)
+  fijo = new THREE.Group()
+  mallas = new Map<number, THREE.Group>()
+  restos = new Map<number, THREE.Mesh>()
+  pieles: THREE.MeshLambertMaterial[] = []
+  geo = {
+    esfera: new THREE.SphereGeometry(1, 20, 14), nucleo: new THREE.SphereGeometry(0.35, 10, 8), ojo: new THREE.SphereGeometry(0.18, 8, 6),
+    flag: new THREE.ConeGeometry(0.12, 1, 5).rotateX(-Math.PI / 2).translate(0, 0, -0.5), boca: new THREE.CircleGeometry(0.35, 12), nut: new THREE.SphereGeometry(0.1, 6, 4),
+  }
+  m = {
+    nucleo: lam(0x3a2a40), flag: lam(0xe8d8c0), ojo: new THREE.MeshBasicMaterial({ color: 0xff2020 }),
+    boca: new THREE.MeshBasicMaterial({ color: 0x1a0a10, side: THREE.DoubleSide }), resto: lam(0x8a7a70),
+  }
+  nutLejos = new THREE.InstancedMesh(this.geo.nut, new THREE.MeshBasicMaterial({ color: 0xfff0a0 }), 700)
+  nutSentidos = new THREE.InstancedMesh(this.geo.nut, new THREE.MeshBasicMaterial({ color: 0xffe060, fog: false }), 700)
+  anillo = new THREE.Mesh(new THREE.RingGeometry(1, 1.15, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, depthTest: false }))
+  mt = new THREE.Matrix4()
+  brasas: THREE.Mesh[] = []
+  chorros: THREE.Mesh[] = []
+  hemi = new THREE.HemisphereLight(0xcfefff, 0x3a3020, 1.6)
+  claro = new THREE.Color(0x6cc8ef)
+  oscuro = new THREE.Color(0x02080e)
+
+  constructor(el: HTMLElement) {
+    el.appendChild(this.r.domElement)
+    this.r.setPixelRatio(Math.min(devicePixelRatio, 2))
+    this.esc.background = new THREE.Color(AGUA); this.esc.fog = new THREE.Fog(AGUA, 14, 30)
+    this.esc.add(this.hemi)
+    const sol = new THREE.DirectionalLight(0xffffff, 1.1); sol.position.set(10, 30, -20); this.esc.add(sol)
+    this.esc.add(this.fijo, this.nutLejos, this.nutSentidos, this.anillo)
+    new ResizeObserver(() => { const w = el.clientWidth, h = el.clientHeight; this.r.setSize(w, h); this.cam.aspect = w / h; this.cam.updateProjectionMatrix() }).observe(el)
+  }
+
+  // Lo que no se mueve: la ladera (superficie al norte, oscuro y barro al sur), frío, ácido, fumarolas y rocas.
+  escenario(p: Partida) {
+    this.fijo.clear(); this.limpiar(); this.brasas = []; this.chorros = []
+    const T = B.mundo.tam + 40, Z = B.mundo.zonas
+    const pg = new THREE.PlaneGeometry(T, T, 1, 60).rotateX(-Math.PI / 2), pos = pg.attributes.position, col: number[] = []
+    const arena = new THREE.Color(0xd8c48a), roca = new THREE.Color(0x4a4640), barro = new THREE.Color(0x3b2a1a), c = new THREE.Color()
+    for (let i = 0; i < pos.count; i++) {
+      const z = pos.getZ(i); pos.setY(i, fondoY(z) - 0.6)
+      c.copy(z < Z.oscuro ? arena : z < Z.barro ? roca : barro).lerp(z < Z.oscuro ? roca : barro, z < Z.oscuro ? Math.max(0, (z - Z.superficie) / (Z.oscuro - Z.superficie)) * 0.6 : 0); col.push(c.r, c.g, c.b)
+    }
+    pg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); pg.computeVertexNormals()
+    this.fijo.add(new THREE.Mesh(pg, new THREE.MeshLambertMaterial({ vertexColors: true })))
+    const sup = new THREE.Mesh(new THREE.PlaneGeometry(T, T), new THREE.MeshBasicMaterial({ color: 0xbfefff, transparent: true, opacity: 0.25, side: THREE.DoubleSide, fog: false }))
+    sup.rotation.x = -Math.PI / 2; sup.position.y = 0.05; this.fijo.add(sup)
+    // agua helada al oeste
+    const fz = B.mundo.frio.z, largo = T / 2 - fz, hielo = new THREE.Mesh(new THREE.BoxGeometry(T, 3, largo), new THREE.MeshBasicMaterial({ color: 0xdff4ff, transparent: true, opacity: 0.2, fog: false, depthWrite: false }))
+    hielo.position.set(0, fondoY(fz + largo / 2) + 0.8, fz + largo / 2); hielo.rotation.x = Math.atan(0.32); this.fijo.add(hielo)
+    for (const [x, z] of B.mundo.fumarolas) { const h = new THREE.Mesh(new THREE.CircleGeometry(B.mundo.calor.radio, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff6020, transparent: true, opacity: 0.22, fog: false, depthTest: false })); h.position.set(x, fondoY(z) - 0.3, z); this.fijo.add(h) }
+    for (const a of p.acidos) {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(a.r, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x9cff2a, transparent: true, opacity: 0.45, fog: false, depthTest: false }))
+      m.position.set(a.x, fondoY(a.z) - 0.45, a.z); this.fijo.add(m)
+    }
+    for (const [x, z] of B.mundo.fumarolas) {
+      const y = fondoY(z), f = new THREE.Mesh(new THREE.ConeGeometry(1.6, 1.4, 8), lam(0x3d3330)); f.position.set(x, y - 0.1, z)
+      const brasa = new THREE.Mesh(new THREE.SphereGeometry(0.45, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff9040, fog: false })); brasa.position.set(x, y + 0.6, z)
+      const chorro = new THREE.Mesh(new THREE.SphereGeometry(B.mundo.erupcion.radio, 16, 10), new THREE.MeshBasicMaterial({ color: 0xff5a10, transparent: true, opacity: 0.35, fog: false })); chorro.position.set(x, y, z)
+      this.brasas.push(brasa); this.chorros.push(chorro); this.fijo.add(f, brasa, chorro)
+    }
+    const rg = new THREE.DodecahedronGeometry(1), mr = lam(0x5a6670)
+    for (const o of p.rocas) { const m = new THREE.Mesh(rg, mr); m.position.set(o.x, fondoY(o.z) - 0.2, o.z); m.scale.set(o.r, o.r * 0.7, o.r); m.rotation.y = o.id; this.fijo.add(m) }
+  }
+
+  limpiar() { for (const o of [...this.mallas.values(), ...this.restos.values()]) this.esc.remove(o); this.mallas.clear(); this.restos.clear() }
+
+  celda(c: Cel) {
+    const g = new THREE.Group(), add = (n: string, geo: THREE.BufferGeometry, m: THREE.Material) => { const o = new THREE.Mesh(geo, m); o.name = n; g.add(o); return o }
+    if (!this.pieles[c.lin]) this.pieles[c.lin] = lam(0xffffff, { transparent: true, opacity: 0.82 })
+    add('cuerpo', this.geo.esfera, this.pieles[c.lin]); add('nucleo', this.geo.nucleo, this.m.nucleo).position.set(0, 0.1, -0.1)
+    add('flag', this.geo.flag, this.m.flag).position.set(0, 0, -0.9)
+    add('ojo', this.geo.ojo, this.m.ojo).position.set(0, 0.55, 0.7)
+    add('boca', this.geo.boca, this.m.boca).position.set(0, 0, 1.01)
+    return g
+  }
+
+  dibujar(p: Partida, v: Vida, primerPlano = false) {
+    const t = v.reloj, yo = v.yo, sy = stats(p.lin[0].genes)
+    p.lin.forEach((L, k) => this.pieles[k]?.color.setHex(L.color).lerp(VERDE, Math.min(1, L.genes.clorofila)))
+    const vivos = new Set<number>()
+    for (const c of v.cels) {
+      vivos.add(c.id)
+      let o = this.mallas.get(c.id)
+      if (!o) { o = this.celda(c); this.mallas.set(c.id, o); this.esc.add(o) }
+      const g = p.lin[c.lin].genes, r = radio(g, c.e), q = (n: string) => o!.getObjectByName(n)!
+      o.position.set(c.x, fondoY(c.z) + 0.2 + Math.sin(t * 1.5 + c.id) * 0.05, c.z); o.rotation.y = c.dir; o.scale.setScalar(r)
+      const mb = Math.min(1, g.membrana); q('cuerpo').scale.set(1 + 0.14 * mb * Math.sin(t * 5 + c.id), 1, 1 + 0.14 * mb * Math.cos(t * 4 + c.id))
+      const f = q('flag'); f.visible = g.flagelo >= 0.05; f.scale.set(1, 1, 0.6 + 1.6 * g.flagelo); f.rotation.y = Math.sin(t * 12 + c.id) * 0.4
+      const e = q('ojo'); e.visible = g.ocelo >= 0.1; e.scale.setScalar(0.6 + g.ocelo)
+      q('boca').visible = g.boca >= 0.5
+    }
+    for (const [id, o] of this.mallas) if (!vivos.has(id)) { this.esc.remove(o); this.mallas.delete(id) }
+    const rv = new Set<number>()
+    for (const r of v.restos) {
+      rv.add(r.id)
+      if (!this.restos.has(r.id)) { const m = new THREE.Mesh(this.geo.esfera, this.m.resto); m.position.set(r.x, fondoY(r.z) - 0.4, r.z); this.restos.set(r.id, m); this.esc.add(m) }
+      this.restos.get(r.id)!.scale.set(0.2 + r.n * 0.1, 0.12, 0.2 + r.n * 0.1)
+    }
+    for (const [id, o] of this.restos) if (!rv.has(id)) { this.esc.remove(o); this.restos.delete(id) }
+    // nutrientes: los que sientes con tus sensores químicos brillan aunque estén lejos
+    let a = 0, b = 0
+    for (const n of v.nut) {
+      this.mt.makeTranslation(n.x, fondoY(n.z) + 0.1 + Math.sin(t + n.x) * 0.1, n.z)
+      if (p.lin[0].genes.quimio >= 0.1 && Math.hypot(n.x - yo.x, n.z - yo.z) < sy.quimio) { if (b < 700) this.nutSentidos.setMatrixAt(b++, this.mt) }
+      else if (a < 700) this.nutLejos.setMatrixAt(a++, this.mt)
+    }
+    this.nutLejos.count = a; this.nutSentidos.count = b
+    this.nutLejos.instanceMatrix.needsUpdate = this.nutSentidos.instanceMatrix.needsUpdate = true
+    const ry = radio(p.lin[0].genes, yo.e); this.anillo.position.set(yo.x, fondoY(yo.z) - 0.3, yo.z); this.anillo.scale.setScalar(ry * 1.8 + 0.4)
+    v.fum.forEach((f, i) => {
+      const b = this.brasas[i], ch = this.chorros[i]; if (!b) return
+      const m = b.material as THREE.MeshBasicMaterial
+      m.color.setHex(f.estado === 'apagada' ? 0x333333 : f.estado === 'aviso' ? (Math.sin(t * 20) > 0 ? 0xff2000 : 0xffe000) : 0xff9040)
+      b.scale.setScalar(f.estado === 'aviso' ? 1.6 : 1); ch.visible = f.estado === 'erupcion'; ch.scale.setScalar(0.8 + 0.2 * Math.sin(t * 15))
+    })
+    // más hondo, más oscuro
+    const yy = fondoY(yo.z), hondo = Math.min(1, Math.max(0, -yy / 18))
+    const fondoCol = this.claro.clone().lerp(this.oscuro, hondo); (this.esc.background as THREE.Color).copy(fondoCol); this.esc.fog!.color.copy(fondoCol)
+    this.hemi.intensity = 1.8 - 1.3 * hondo
+    const fog = this.esc.fog as THREE.Fog; fog.near = 17; fog.far = 24 + sy.vision * 1.2
+    const lejos = primerPlano ? 0.35 : 1
+    this.cam.position.lerp(new THREE.Vector3(yo.x, yy + 13 * lejos + 1, yo.z + 9 * lejos + 1.5), primerPlano ? 0.08 : 0.15)
+    this.cam.lookAt(yo.x, yy + 0.2, yo.z)
+    this.r.render(this.esc, this.cam)
+  }
+}
