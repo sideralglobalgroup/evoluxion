@@ -56,16 +56,24 @@ if (matchMedia('(pointer: coarse)').matches) {
   $('bComer').addEventListener('pointerdown', e => { e.preventDefault(); comer = true })
 }
 
+// Al empezar una especie nueva: el origen, en letras grandes, frase por frase. Clic o tecla para seguir.
+function intro() {
+  const d = $('intro'), frases = ['Hace 3.900 millones de años, en el fondo del mar…', 'el calor de la Tierra mezcló agua, roca y química durante millones de años.', 'Unas grasas se cerraron solas en una burbuja. Adentro quedaron moléculas que sabían copiarse.', 'Así naciste. Igual que miles de otras células. Ninguna mejor que otra.', 'Desde aquí, todo lo que vivas y todo lo que te pase irá formando lo que serás: tus habilidades y tus falencias.', 'Este es el comienzo de la vida.']
+  d.innerHTML = frases.map((f, i) => `<p style="animation-delay:${i * 2.6}s">${f}</p>`).join('') + `<small style="animation-delay:${frases.length * 2.6}s">clic o una tecla para empezar</small>`
+  d.hidden = false; pausa = true
+  const cerrar = () => { d.hidden = true; pausa = false; removeEventListener('keydown', cerrar); d.onclick = null }
+  setTimeout(() => { addEventListener('keydown', cerrar); d.onclick = cerrar }, 1500)
+}
 function empezarVida() {
   v = nuevaVida(p); vista.escenario(p); modo = 'jugar'; $('panel').hidden = true
   guardar()
   const t = $('titulo'); t.innerHTML = `Capítulo ${p.gen}: ${esc(p.capitulo)}<small>${esc(p.reto)} · Hace ${miles(p.hace)} millones de años</small>`; t.style.opacity = '1'; setTimeout(() => t.style.opacity = '0', 4000)
 }
 // La partida se guarda al empezar cada capítulo: si cierras, sigues donde quedaste.
-const CLAVE = 'evolucion-partida-v2' // subir el número cuando cambian las reglas del inicio: así no se carga una partida vieja
+const CLAVE = 'evolucion-partida-v3' // subir el número cuando cambian las reglas del inicio: así no se carga una partida vieja
 function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(p)) } catch { /* sin guardado */ } }
 function cargado() { try { const t = localStorage.getItem(CLAVE); return t ? JSON.parse(t) : null } catch { return null } }
-function nuevaEspecie() { p = nuevaPartida(); if (import.meta.env.DEV && location.hash) { if (location.hash === '#colonia') p.pegadas = 5; else p.cuerpo = location.hash.slice(1) as any; p.lin[0].pool.forEach(g => { g.flagelo = 0.5; g.clorofila = 0.4; g.ocelo = 0.3; g.coraza = 0.3 }) } empezarVida() } // (solo para probar: #fronda, #esfera…)
+function nuevaEspecie() { p = nuevaPartida(); intro(); if (import.meta.env.DEV && location.hash) { if (location.hash === '#colonia') p.pegadas = 5; else p.cuerpo = location.hash.slice(1) as any; p.lin[0].pool.forEach(g => { g.flagelo = 0.5; g.clorofila = 0.4; g.ocelo = 0.3; g.coraza = 0.3 }) } empezarVida() } // (solo para probar: #fronda, #esfera…)
 
 function hud() {
   const sy = st(v.yo)

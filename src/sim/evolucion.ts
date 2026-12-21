@@ -219,10 +219,22 @@ export function saltar(p: Partida, v: Vida) {
   if (extinto) { L0.extinta = true; L0.muere = p.gen; temas.unshift('extincion') }
   const sig = { ...L0.pool[Math.floor(Math.random() * L0.pool.length)] }; p.sigYo = sig
   const cuerpo: string[] = []
+  // Lo que viviste no te cambia directo, pero sí cambia quién sobrevive (y el estrés hace que los genes se copien peor).
+  const h = v.yoHab, vivido: Partial<Record<keyof Genes, string>> = {
+    abrigo: h.frio > 8 ? 'Pasaste mucho tiempo en el agua helada' : '', pigmento: h.sol > 5 ? 'Te expusiste mucho al sol de la orilla' : '',
+    termo: h.calor > 4 ? 'Viviste pegada al calor de las fumarolas' : '', coraza: h.acido > 4 ? 'Cruzaste el ácido una y otra vez' : '',
+    clorofila: h.luz > 25 ? 'Pasaste mucho tiempo bajo la luz' : '', ocelo: h.luz > 25 ? 'Pasaste mucho tiempo entre luz y sombra' : '',
+    flagelo: h.movido > 250 ? 'Nadaste muchísimo buscando comida' : '', quimio: h.hambre > 0 || h.movido > 250 ? 'Pasaste hambre buscando comida' : '',
+    membrana: h.contacto > 5 ? 'Te rozaste una y otra vez con otras células' : '', boca: h.engullido > 0 ? 'Aprendiste a tragar a otras' : '',
+    adhesion: h.contacto > 5 || h.divisiones > 3 ? 'Viviste rodeada de tus hermanas' : '', respira: p.oxidado ? 'El oxígeno llenó el agua donde vivías' : '',
+  }
   for (const k of claves(sig)) {
-    const a = antes[k], b = sig[k]
-    if (a < 0.05 && b >= 0.05) cuerpo.push(`Naciste con ${CUERPO[k]}.`)
-    else if (a >= 0.05 && b < 0.05) cuerpo.push(`Ya no tienes ${CUERPO[k]}.`)
+    const a = antes[k], b = sig[k], por = vivido[k]
+    if (a < 0.05 && b >= 0.05) cuerpo.unshift(por
+      ? `¡Wow! ${por}. Eso estresó a tus células, copiaron peor sus genes… y a una de tus descendientes le salió ${CUERPO[k]}. Las que la tenían aguantaron mejor. Veamos a dónde nos lleva esto…`
+      : `¡Algo raro! Al copiarse, un gen salió distinto: a tu descendiente le salió ${CUERPO[k]}. Nadie sabe todavía si sirve para algo. Veamos a dónde nos lleva esto…`)
+    else if (a >= 0.05 && b < 0.05) cuerpo.push(`Ya no tienes ${CUERPO[k]}: mantenerlo costaba energía y no te estaba sirviendo.`)
+    else if (Math.abs(b - a) > 0.06 && k !== 'tamano' && b > a && por) cuerpo.push(`Más ${CUERPO[k]}: ${por.toLowerCase()}, y ahí sobrevivían las que tenían más.`)
     else if (Math.abs(b - a) > 0.06) cuerpo.push(k === 'tamano' ? (b > a ? 'Eres más grande.' : 'Eres más chica.') : `${b > a ? 'Más' : 'Menos'}: ${CUERPO[k]}.`)
   }
   // pasa el tiempo
