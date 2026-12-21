@@ -6,7 +6,7 @@ import { plano, ancho, cuenta, recetaDe, familia, type Forma, type Receta, type 
 export type Genes = { tamano: number; flagelo: number; quimio: number; clorofila: number; ocelo: number; membrana: number; boca: number; adhesion: number; pigmento: number; termo: number; abrigo: number; coraza: number; respira: number }
 export type Habitos = { barro: number; oscuro: number; absorbido: number; movido: number; luz: number; contacto: number; engullido: number; cerca: number; murio: number; hambre: number; divisiones: number; sexo: number; sol: number; calor: number; quemada: number; frio: number; acido: number }
 export type Linaje = { nombre: string; plural: string; color: number; genes: Genes; n: number; extinta: boolean; casa: number; nace: number; padre: number; muere: number; pool: Genes[]; forma?: Forma; receta?: Receta }
-export type Cel = { id: number; lin: number; x: number; z: number; dir: number; e: number; cd: number; yo: boolean; vivo: boolean; causa?: string; ck?: string; vx?: number; vz?: number; mengua?: number; virus?: number; pareja?: Genes; pegadas?: number; n?: number; meta?: Nutriente; gesta: number; g: Genes }
+export type Cel = { id: number; lin: number; x: number; z: number; dir: number; e: number; cd: number; yo: boolean; vivo: boolean; causa?: string; ck?: string; vx?: number; vz?: number; mengua?: number; virus?: number; pareja?: Genes; pegadas?: number; n?: number; crecT?: number; meta?: Nutriente; gesta: number; g: Genes }
 export type Nutriente = { x: number; z: number; vx: number; vz: number; t: number; m?: number } // m: tamaño del bocado
 export type Resto = { id: number; x: number; z: number; t: number; n: number }
 export type Fumarola = { x: number; z: number; estado: 'quieta' | 'aviso' | 'erupcion' | 'apagada'; t: number }
@@ -515,7 +515,9 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
     if (c.virus && c.virus > 0) { c.virus -= dt; c.e -= 1.8 * dt; if (c.virus <= 0) { c.virus = -1; regalo(p, v, c) } if (c.e <= 0) ponCausa(c, 'Un virus te mató', 'virus') }
     if (!c.yo) decidir(p, v, c, vivas, dt)
     // crecer: con energía de sobra, el cuerpo suma la célula que sigue en su receta
-    if (esCuerpo(c) && celulas(c) < maxCel(c) && c.e >= s.emax * 0.7 && c.gesta <= 0) { c.e -= stats(g).emax * 0.2 * (1 + rondas(c)); c.n = nDe(c) < planoLin(c.lin).length ? nDe(c) + 1 : celulas(c) * 2; if (c.yo) { const N = celulas(c); if (N >= 1000 && N < 2000) aviso(v, 'Tu cuerpo ya tiene más de mil células'); if (N >= 1e6 && N < 2e6) aviso(v, '¡Tu cuerpo ya tiene más de un millón de células!'); v.ruido.push('dividir'); v.pulso = 0.15 } }
+    c.crecT = (c.crecT ?? 0) - dt
+    // crecer toma tiempo y comida: una célula nueva (o una ronda de divisiones) cada tanto, nunca de golpe
+    if (esCuerpo(c) && celulas(c) < maxCel(c) && c.e >= s.emax * 0.7 && c.gesta <= 0 && c.crecT <= 0) { c.e -= s.emax * 0.35; c.crecT = nDe(c) < planoLin(c.lin).length ? 1.5 : 4; c.n = nDe(c) < planoLin(c.lin).length ? nDe(c) + 1 : celulas(c) * 2; if (c.yo) { const N = celulas(c); if (N >= 1000 && N < 2000) aviso(v, 'Tu cuerpo ya tiene más de mil células'); if (N >= 1e6 && N < 2e6) aviso(v, '¡Tu cuerpo ya tiene más de un millón de células!'); v.ruido.push('dividir'); v.pulso = 0.15 } }
     if (c.gesta > 0) { c.e -= 0.6 * dt; c.gesta -= dt * ritmoGesta(p, v, c); if (c.gesta <= 0) { c.gesta = 0; partir(p, v, c) } }
     const alcance = r * s.filtra + 0.35
     for (const n of nutCerca(c, alcance + 0.5)) if (n.t < 1e9 && dist(n, c) < alcance + 0.12 * ((n.m ?? 1) - 1)) {
