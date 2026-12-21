@@ -68,7 +68,12 @@ export const claveLin = (k: number) => claves[k] ?? ''
 export const recetaSim = (k: number) => (claves[k] ? (JSON.parse(claves[k]) as Receta).sim : 'ninguna')
 export const esCuerpo = (c: { lin: number }) => !!cuerpos[c.lin]
 export const nDe = (c: Cel) => Math.max(1, Math.min(c.n ?? 1, planoLin(c.lin).length))
-export const completo = (c: Cel) => nDe(c) >= planoLin(c.lin).length
+// después de armar su forma, el cuerpo sigue creciendo: todas sus células se dividen juntas (cada ronda, el doble).
+// 20 rondas seguidas dan un millón de células. Cuánto llega a crecer depende del gen del tamaño.
+export const celulas = (c: Cel) => Math.max(1, c.n ?? 1)
+export const rondas = (c: Cel) => Math.max(0, Math.log2(celulas(c) / Math.max(1, planoLin(c.lin).length)))
+export const maxCel = (c: Cel) => planoLin(c.lin).length * 2 ** (10 + Math.round(c.g.tamano * 10))
+export const completo = (c: Cel) => nDe(c) >= planoLin(c.lin).length && rondas(c) >= 3 // adulto: ya puede tener hijas
 export const U = 0.3 // tamaño de una célula dentro de un cuerpo o colonia
 export function st(c: Cel) {
   const s = stats(c.g), k = c.pegadas ?? 0
@@ -76,11 +81,11 @@ export function st(c: Cel) {
   if (!esCuerpo(c) && k) return { ...s, vel: s.vel * (c.g.flagelo >= 0.3 ? 1 : Math.max(0.5, 1 - 0.06 * k)), emax: s.emax * (1 + 0.6 * k), gasto: s.gasto * (1 + 0.5 * k), luz: s.luz * (1 + 0.8 * k) }
   if (!esCuerpo(c)) return s
   // un cuerpo: lo que puede hacer sale de las células que ya le crecieron, y cada una cuesta mantenerla
-  const n = nDe(c), q = cuenta(planoLin(c.lin), n), t = (x: string) => q[x] ?? 0
+  const n = nDe(c), q = cuenta(planoLin(c.lin), n), t = (x: string) => q[x] ?? 0, f = 1 + 0.12 * rondas(c) // más células, más reserva y más gasto
   const vel = Math.max(0.5, Math.min(4, 0.7 + 0.6 * t('nadar') + 0.35 * t('aleta') + 0.12 * t('cilio') + 0.15 * t('pata') - 0.03 * n)) * (t('pared') > n / 2 ? 0.8 : 1)
-  return { ...s, vel, emax: s.emax * n * 0.35, gasto: s.gasto * n * 0.3, luz: s.luz * n * 0.15 + 0.5 * t('verde'), vision: s.vision + 2 + 4 * t('ojo'), quimio: s.quimio + 2 + 4 * t('antena'), engulle: t('boca') > 0 || t('pinza') > 0 || c.g.membrana >= 0.3, ratio: 1.2 - 0.1 * Math.min(2, t('pinza')), filtra: 1 + 0.1 * t('cilio') }
+  return { ...s, vel, emax: s.emax * n * 0.35 * f, gasto: s.gasto * n * 0.3 * f, luz: s.luz * n * 0.15 + 0.5 * t('verde'), vision: s.vision + 2 + 4 * t('ojo'), quimio: s.quimio + 2 + 4 * t('antena'), engulle: t('boca') > 0 || t('pinza') > 0 || c.g.membrana >= 0.3, ratio: 1.2 - 0.1 * Math.min(2, t('pinza')), filtra: 1 + 0.1 * t('cilio') }
 }
-export const rad = (c: Cel) => esCuerpo(c) ? U * ancho(planoLin(c.lin), nDe(c)) * (c.mengua ?? 1) : c.pegadas && planoLin(c.lin).length ? U * ancho(planoLin(c.lin), c.pegadas + 1) * (c.mengua ?? 1) : radio(c.g, c.e) * (1 + 0.55 * Math.sqrt(c.pegadas ?? 0)) * (c.mengua ?? 1)
+export const rad = (c: Cel) => esCuerpo(c) ? U * ancho(planoLin(c.lin), nDe(c)) * (1 + 0.05 * rondas(c)) * (c.mengua ?? 1) : c.pegadas && planoLin(c.lin).length ? U * ancho(planoLin(c.lin), c.pegadas + 1) * (c.mengua ?? 1) : radio(c.g, c.e) * (1 + 0.55 * Math.sqrt(c.pegadas ?? 0)) * (c.mengua ?? 1)
 export const radio = (g: Genes, e: number) => 0.32 * Math.sqrt(g.tamano) * (0.75 + 0.5 * Math.max(0, Math.min(1, e / (100 * g.tamano))))
 let amb: Ambiente = { fum: [], frioZ: B.mundo.frio.z, luz: 1, ola: 1 }
 export const enLuz = (z: number) => z < Z.superficie
@@ -477,7 +482,7 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
   yo.e -= sy.gasto * (sprint ? B.vida.multSprint : v.moviendo ? 1 : 0.5) * 0.8 * dt // mismo gasto que las demás
   if (ent.dividir) {
     if (yo.gesta > 0) { /* ya se nota: te estiras */ }
-    else if (esCuerpo(yo) && !completo(yo)) aviso(v, 'Todavía estás creciendo: come para terminar tu cuerpo')
+    else if (esCuerpo(yo) && !completo(yo)) aviso(v, 'Todavía eres muy joven: come y crece antes de tener hijas')
     else if (yo.e < sy.emax * 0.6) aviso(v, 'Te falta energía para dividirte')
     else {
       const par = parejaDe(p, v)
@@ -504,7 +509,7 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
     if (c.virus && c.virus > 0) { c.virus -= dt; c.e -= 1.8 * dt; if (c.virus <= 0) { c.virus = -1; regalo(p, v, c) } if (c.e <= 0) ponCausa(c, 'Un virus te mató', 'virus') }
     if (!c.yo) decidir(p, v, c, vivas, dt)
     // crecer: con energía de sobra, el cuerpo suma la célula que sigue en su receta
-    if (esCuerpo(c) && !completo(c) && c.e >= s.emax * 0.7 && c.gesta <= 0) { c.e -= stats(g).emax * 0.2; c.n = nDe(c) + 1; if (c.yo) { v.ruido.push('dividir'); v.pulso = 0.15 } }
+    if (esCuerpo(c) && celulas(c) < maxCel(c) && c.e >= s.emax * 0.7 && c.gesta <= 0) { c.e -= stats(g).emax * 0.2 * (1 + rondas(c)); c.n = nDe(c) < planoLin(c.lin).length ? nDe(c) + 1 : celulas(c) * 2; if (c.yo) { const N = celulas(c); if (N >= 1000 && N < 2000) aviso(v, 'Tu cuerpo ya tiene más de mil células'); if (N >= 1e6 && N < 2e6) aviso(v, '¡Tu cuerpo ya tiene más de un millón de células!'); v.ruido.push('dividir'); v.pulso = 0.15 } }
     if (c.gesta > 0) { c.e -= 0.6 * dt; c.gesta -= dt * ritmoGesta(p, v, c); if (c.gesta <= 0) { c.gesta = 0; partir(p, v, c) } }
     const alcance = r * s.filtra + 0.35
     for (const n of nutCerca(c, alcance + 0.5)) if (n.t < 1e9 && dist(n, c) < alcance + 0.12 * ((n.m ?? 1) - 1)) {

@@ -1,5 +1,5 @@
 import B from './datos/balance.json'
-import { nuevaPartida, nuevaVida, actualizar, stats, st, fijarForma, zona, ZONA, enFrio, fondoY, type Partida, type Vida, type Genes } from './sim/mundo'
+import { nuevaPartida, nuevaVida, actualizar, stats, st, fijarForma, esCuerpo, celulas, zona, ZONA, enFrio, fondoY, type Partida, type Vida, type Genes } from './sim/mundo'
 import { saltar, especie, miles } from './sim/evolucion'
 import { FORMAS } from './sim/cuerpo'
 import { Vista } from './vista/vista3d'
@@ -80,7 +80,7 @@ function hud() {
   barra('bEnergia', v.yo.e / sy.emax * 100); barra('bVida', 100 - v.edad / B.vida.segundos * 100)
   $('gen').textContent = `Hace ${miles(Math.round(p.hace))} millones de años` // el reloj corre siempre: 1 segundo ≈ 1 millón de años
   const mias = v.cels.filter(c => c.lin === 0).length
-  $('linaje').textContent = `Tu linaje: ${mias} ${p.cuerpo ? (mias === 1 ? 'cuerpo' : 'cuerpos') : mias === 1 ? 'célula' : 'células'}${v.yo.pegadas ? ` · ${v.yo.pegadas + 1} pegadas a ti` : ''}`
+  $('linaje').textContent = `Tu linaje: ${mias} ${p.cuerpo ? (mias === 1 ? 'cuerpo' : 'cuerpos') : mias === 1 ? 'célula' : 'células'}${v.yo.pegadas ? ` · ${v.yo.pegadas + 1} pegadas a ti` : ''}${esCuerpo(v.yo) ? ` · tu cuerpo: ${celulas(v.yo).toLocaleString('es')} células` : ''}`
   const m = v.meta
   $('reto').innerHTML = m ? `${m.hecho ? '✔ ' : ''}${m.txt} <span class="barra"><i style="width:${Math.min(100, 100 * m.prog / m.n)}%"></i></span> ${Math.min(m.prog, m.n)}/${m.n}` : p.reto
   const caz = p.lin.filter((L, k) => !L.extinta && v.cels.some(c => c.lin === k && st(c).engulle))
