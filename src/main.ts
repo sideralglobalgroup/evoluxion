@@ -3,8 +3,7 @@ import { nuevaPartida, nuevaVida, actualizar, stats, st, fijarForma, zona, ZONA,
 import { saltar, especie, miles } from './sim/evolucion'
 import { FORMAS } from './sim/cuerpo'
 import { Vista } from './vista/vista3d'
-import { encender, ambiente, sonar, musicaInicio, peligro } from './vista/sonido'
-import { puedeEngullir, puedeFundir } from './sim/mundo'
+import { encender, ambiente, sonar, musicaInicio } from './vista/sonido'
 
 const $ = (id: string) => document.getElementById(id)!
 const hot = (window as any).claude?.hot
@@ -145,7 +144,6 @@ function iniciar(d: any) {
       comer = dividir = false
       for (const s of v.ruido) sonar(s)
       ambiente(Math.min(1, Math.max(0, -fondoY(v.yo.z) / 18))); musicaInicio()
-      if (cuadro % 15 === 0) peligro(v.cels.some(c => c.vivo && c.lin !== 0 && Math.hypot(c.x - v.yo.x, c.z - v.yo.z) < 6 && (puedeEngullir(p, c, v.yo) || puedeFundir(p, c, v.yo))))
       if (v.fin) mostrarSalto()
       if (++cuadro % 6 === 0) hud()
       vista.dibujar(p, v)

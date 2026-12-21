@@ -159,7 +159,7 @@ const FRASES: Record<string, string> = {
   frio: 'En el fondo helado hay comida que nadie ha tocado. Por algo será.',
   division: 'Una se vuelve dos. Así empieza todo linaje.',
   clon: 'Una célula muere, pero el linaje no. La vida sigue en sus hermanas.',
-  fusion: 'Las burbujas que chocan se funden: la grande se queda con todo. Busca las de aro azul; huye de las de aro rojo.',
+  fusion: 'Las burbujas crecieron y sus pieles ya se pegan al chocar: la más grande se va quedando con la otra, de a poco.',
   engulle: 'Por primera vez, una célula se traga a otra. El mar ya no es un lugar tranquilo.',
   erupcion: 'La roca escupe fuego. Las que estaban cerca no alcanzaron a entender.',
   tierra: 'La ola deja a una célula en la arena. Fuera del agua, la vida todavía no sabe existir.',
@@ -188,8 +188,10 @@ export function puedeEngullir(p: Partida, a: Cel, b: Cel, cels?: Cel[]) {
 
 // Al principio nadie tiene boca, pero las burbujas sí se fusionan: si chocas con una burbuja de otro linaje
 // bastante más chica, la absorbes y creces; si es bastante más grande, te absorbe a ti. (Las primeras protocélulas crecían así.)
+// La fusión no está desde el inicio: aparece a mitad del primer capítulo, cuando las burbujas ya crecieron.
+let fusionLista = false
 export function puedeFundir(p: Partida, a: Cel, b: Cel) {
-  return !p.caos && !p.cuerpo && a.lin !== b.lin && (a.yo || b.yo) && !a.pegadas && !b.pegadas && rad(a) >= rad(b) * 1.06
+  return fusionLista && !p.caos && !p.cuerpo && a.lin !== b.lin && (a.yo || b.yo) && !a.pegadas && !b.pegadas && rad(a) >= rad(b) * 1.06
 }
 function fusiones(p: Partida, v: Vida, dt: number) {
   // de a poco: mientras se tocan, la grande le va chupando a la chica; la chica se encoge y puede escapar
@@ -490,7 +492,10 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
     else { v.fin = v.cuerpos > 1 ? `${causa}. Era la última de tu linaje.` : causa; return }
   }
   const y = v.yo
-  avanzarMeta(p, v); fusiones(p, v, dt)
+  avanzarMeta(p, v)
+  const lista = p.gen > 1 || v.reloj > 100
+  if (lista && !fusionLista && p.gen === 1) { aviso(v, '¡Algo nuevo! Las burbujas empiezan a fundirse'); narrar(p, v, 'fusion'); v.ruido.push('logro') }
+  fusionLista = lista; fusiones(p, v, dt)
   // lo que el narrador cuenta la primera vez que pasa
   if (enTierra(y.z)) { aviso(v, '¡En la arena! Vuelve al agua (hacia el sur)'); narrar(p, v, 'tierra') }
   else if (y.z < Z.superficie - 6) narrar(p, v, 'orilla')
