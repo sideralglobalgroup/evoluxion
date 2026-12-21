@@ -79,7 +79,10 @@ export function plano(r: Receta): Pieza[] {
     for (let i = 0; i < n; i++) { const rr = 0.95 * Math.sqrt(i) * S * 0.75, a = i * 2.39996; pon(Math.cos(a) * rr, 0, Math.sin(a) * rr, i >= n - 5 ? fuera : dentro) }
     if (r.frente === 'boca' || r.frente === 'ojoboca') P[0].t = 'boca'
     if (r.frente === 'ojo' || r.frente === 'ojoboca') pon(0, 0.9, 0, 'ojo')
-    if (r.ap.includes('cilio')) for (let i = n - 4; i < n; i++) pon(P[i].p[0] * 1.3, 0, P[i].p[2] * 1.3, 'cilio')
+    // lo que le sale va en el borde, repartido alrededor
+    const borde = 0.95 * Math.sqrt(n) * S * 0.75 + S
+    r.ap.forEach((t, i) => { if (t === 'nada') return; const a = i / r.ap.length * Math.PI * 2 + 0.4, x = Math.sin(a) * borde, z = Math.cos(a) * borde
+      if (t === 'pata' || t === 'pinza' || t === 'aleta' || t === 'cilio') { pon(x, t === 'pata' ? -0.8 : 0, z, t); pon(-x, t === 'pata' ? -0.8 : 0, z, t) } else pon(x, 0, z, 'nadar') })
   }
   return P
 }
@@ -91,5 +94,42 @@ export function familia(r: Receta): Forma {
   const ap = new Set(r.ap)
   if (r.sim === 'bilateral') return ap.has('pata') || ap.has('pinza') ? 'artropodo' : r.seg >= 5 && r.tam.every(t => t < 1.2) ? 'filamento' : 'gusano'
   if (r.sim === 'radial') return ap.has('cilio') || ap.has('cola') ? 'esfera' : r.interior === 'verde' ? 'fronda' : 'estrella'
+  if (ap.has('pata') || ap.has('pinza')) return 'artropodo'
   return r.piel === 'dura' ? 'racimo' : r.frente === 'antena' ? 'esponja' : 'lamina'
+}
+
+// LAS MUTACIONES DE LA RECETA: al copiarse, una regla sale distinta. Lo que viviste no la cambia directo,
+// pero sí decide qué cambios sobreviven (por eso el sesgo): en el barro ganan las patas, entre cazadoras la piel dura…
+export type Sesgo = Partial<Record<'pata' | 'pinza' | 'aleta' | 'cola' | 'cilio' | 'dup' | 'menos' | 'ancho' | 'piel' | 'ojo' | 'antena' | 'boca' | 'verde' | 'reserva' | 'veneno' | 'quitar' | 'sim', number>>
+const ORD = ['primer', 'segundo', 'tercer', 'cuarto', 'quinto', 'sexto', 'séptimo', 'octavo']
+export function mutarReceta(r0: Receta, sesgo: Sesgo, veces: number): { r: Receta; txt: string[]; que: (keyof Sesgo)[] } {
+  const r: Receta = JSON.parse(JSON.stringify(r0)), txt: string[] = [], que: (keyof Sesgo)[] = []
+  const trozo = (i: number) => r.sim === 'bilateral' ? `en el ${ORD[i]} trozo` : r.sim === 'radial' ? 'en las puntas de los brazos' : 'en un borde'
+  const ops: [keyof Sesgo, () => string | null][] = [
+    ['pata', () => { const i = Math.floor(Math.random() * r.seg); if (r.ap[i] === 'pata') return null; r.ap[i] = 'pata'; return `les creció un par de patas ${trozo(i)}` }],
+    ['pinza', () => { const i = r.sim === 'bilateral' ? 0 : Math.floor(Math.random() * r.seg); if (r.ap[i] === 'pinza') return null; r.ap[i] = 'pinza'; return `las patas ${r.sim === 'bilateral' ? 'de adelante' : 'de un brazo'} se les volvieron pinzas` }],
+    ['aleta', () => { const i = Math.floor(Math.random() * r.seg); if (r.ap[i] === 'aleta') return null; r.ap[i] = 'aleta'; return `les salieron aletas ${trozo(i)}` }],
+    ['cola', () => { const i = r.seg - 1; if (r.ap[i] === 'cola') return null; r.ap[i] = 'cola'; return 'les creció una cola para nadar' }],
+    ['cilio', () => { const i = Math.floor(Math.random() * r.seg); if (r.ap[i] === 'cilio') return null; r.ap[i] = 'cilio'; return `les salieron pelitos que reman ${trozo(i)}` }],
+    ['dup', () => { if (r.seg >= 8) return null; const i = Math.floor(Math.random() * r.seg); r.ap.splice(i, 0, r.ap[i]); r.tam.splice(i, 0, r.tam[i]); r.seg++; return 'un trozo de su cuerpo se copió dos veces: ahora es más largo' }],
+    ['menos', () => { if (r.seg <= 2) return null; const i = Math.floor(Math.random() * r.seg); r.ap.splice(i, 1); r.tam.splice(i, 1); r.seg--; return 'perdió un trozo del cuerpo: ahora es más corto' }],
+    ['ancho', () => { const i = Math.floor(Math.random() * r.seg); if (r.tam[i] >= 1.2) return null; r.tam[i] = 1.3; return `se les ensanchó el cuerpo ${trozo(i)}` }],
+    ['piel', () => { if (r.piel === 'espinas') return null; r.piel = r.piel === 'blanda' ? 'dura' : 'espinas'; return r.piel === 'dura' ? 'su piel se endureció: una coraza' : 'a su coraza le salieron espinas' }],
+    ['ojo', () => { if (r.frente === 'ojo' || r.frente === 'ojoboca') return null; r.frente = r.frente === 'boca' ? 'ojoboca' : 'ojo'; return 'les salieron ojos adelante' }],
+    ['antena', () => { if (r.frente === 'antena') return null; r.frente = 'antena'; return 'les salieron antenas que huelen' }],
+    ['boca', () => { if (r.frente === 'boca' || r.frente === 'ojoboca') return null; r.frente = r.frente === 'ojo' ? 'ojoboca' : 'boca'; return 'les salió una boca adelante' }],
+    ['verde', () => { if (r.interior === 'verde') return null; r.interior = 'verde'; return 'sus células de adentro se volvieron verdes y comen luz' }],
+    ['reserva', () => { if (r.interior === 'reserva') return null; r.interior = 'reserva'; return 'sus células de adentro guardan grasa de reserva' }],
+    ['veneno', () => { if (r.interior === 'veneno') return null; r.interior = 'veneno'; return 'sus células de adentro se llenaron de veneno: quien la traga lo paga' }],
+    ['quitar', () => { const i = r.ap.findIndex(a => a !== 'nada'); if (i < 0) return null; const a = r.ap[i]; r.ap[i] = 'nada'; return `perdió ${a === 'pata' ? 'un par de patas' : a === 'pinza' ? 'las pinzas' : a === 'cola' ? 'la cola' : a === 'aleta' ? 'unas aletas' : 'unos pelitos'}: mantenerlos costaba y no le servían` }],
+    ['sim', () => { if (r.sim === 'ninguna') { r.sim = 'bilateral'; return 'su cuerpo se ordenó: ahora tiene cabeza adelante y cola atrás' } return null }],
+  ]
+  for (let k = 0; k < veces; k++) {
+    const pesos = ops.map(([n]) => (n === 'sim' ? 0.1 : 0.3) + Math.min(3, sesgo[n] ?? 0))
+    for (let intento = 0; intento < 6; intento++) {
+      let x = Math.random() * pesos.reduce((a, b) => a + b, 0), j = 0; while (x > pesos[j]) x -= pesos[j++]
+      const [n, f] = ops[Math.min(j, ops.length - 1)], t = f(); if (t) { txt.push(t); que.push(n); break }
+    }
+  }
+  return { r, txt, que }
 }

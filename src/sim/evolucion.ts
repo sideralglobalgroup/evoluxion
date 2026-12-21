@@ -2,7 +2,7 @@
 // y solo heredan las que sobreviven (selección natural) o las que tuvieron suerte (deriva).
 // También cambia el mar, nacen especies nuevas y otras se extinguen.
 import B from '../datos/balance.json'
-import { FORMAS, recetaDe, familia } from './cuerpo'
+import { FORMAS, recetaDe, familia, mutarReceta, type Sesgo } from './cuerpo'
 import { azar, CUERPO, type Partida, type Vida, type Genes, type Linaje } from './mundo'
 
 export const NOMBRE: Record<keyof Genes, string> = {
@@ -269,6 +269,25 @@ export function saltar(p: Partida, v: Vida) {
     L0.genes = media(L0.pool); p.sigYo = { ...L0.pool[0] }
     p.capitulo = 'El primer cuerpo'; p.reto = RETOS['El primer cuerpo']; temas.length = 0
   }
+  // el cuerpo también cambia: la receta se copia con errores, y lo que viviste decide qué errores se quedan
+  const sesgoDe = (h: typeof v.yoHab, b: Record<string, number>): Sesgo => {
+    const t = b.tragada ?? 0
+    return { pata: h.barro / 10, pinza: h.engullido / 3, boca: h.engullido / 3, aleta: h.movido / 300 + h.hambre * 0.5, cola: h.movido / 300, cilio: h.hambre * 0.3,
+      piel: t / 3 + h.acido / 4, ancho: t / 4, veneno: t / 5, ojo: h.luz / 25, verde: h.luz / 25, antena: h.oscuro / 10 + h.hambre * 0.5, reserva: h.frio / 8 + h.hambre * 0.5, dup: h.absorbido / 400 }
+  }
+  const POR: [keyof Sesgo, string][] = [['pata', 'Pasaste mucho tiempo arrastrándote por el barro'], ['pinza', 'Viviste atrapando a otras'], ['boca', 'Viviste atrapando a otras'], ['aleta', 'Nadaste muchísimo buscando comida'], ['cola', 'Nadaste muchísimo buscando comida'], ['piel', 'Te atacaron una y otra vez'], ['ancho', 'Te atacaron una y otra vez'], ['veneno', 'Te atacaron una y otra vez'], ['ojo', 'Viviste bajo la luz'], ['verde', 'Viviste bajo la luz'], ['antena', 'Viviste en la oscuridad'], ['reserva', 'Pasaste frío y hambre'], ['dup', 'Comiste muchísimo']]
+  if (p.cuerpo && p.receta && !multicelular && !extinto) {
+    const sg = sesgoDe(v.yoHab, v.bajas[0]), fuerte = Math.max(0, ...Object.values(sg).map(x => x ?? 0))
+    const m = mutarReceta(p.receta, sg, Math.random() < 0.4 + 0.3 * Math.min(1, fuerte) ? (Math.random() < 0.3 ? 2 : 1) : 0)
+    if (m.txt.length) {
+      const antes = p.cuerpo, k0 = m.que[0], por = (sg[k0] ?? 0) >= 1 ? POR.find(([k]) => k === k0)?.[1] : undefined
+      p.receta = m.r; p.cuerpo = familia(m.r); L0.forma = p.cuerpo
+      cuerpo.unshift(...m.txt.map((t, i) => i ? `Y además ${t}.` : por ? `¡Wow! ${por}. Al copiarse la receta de tu cuerpo salió un error… y a tus descendientes ${t}. Ahí, las que lo tenían sobrevivieron mejor.` : `¡Algo raro! Al copiarse la receta de tu cuerpo salió un error: a tus descendientes ${t}. Nadie sabe todavía si sirve para algo…`))
+      if (p.cuerpo !== antes) cuerpo.unshift(`Ya no eres ${FORMAS[antes].nombre.toLowerCase()}: tu cuerpo se convirtió en ${FORMAS[p.cuerpo].nombre.toLowerCase()}.`)
+    }
+  }
+  // las demás especies con cuerpo también cambian, con las mismas reglas
+  p.lin.forEach((L, k) => { if (!k || L.extinta || !L.forma || !L.receta) return; const sg = sesgoDe(v.hab[k], v.bajas[k]); const m = mutarReceta(L.receta, sg, Math.random() < 0.5 ? 1 : 0); if (m.txt.length) { const a = L.forma; L.receta = m.r; L.forma = familia(m.r); if (L.forma !== a) eco.push(`Las ${L.plural} cambiaron de cuerpo: ahora son ${FORMAS[L.forma].nombre.toLowerCase()}.`) } })
   const d = forma ? FORMAS[p.cuerpo!].dato : dato(p, temas)
   p.historia.push({ gen: p.gen, texto: [...causas, ...eco, ...mar], fin: v.fin })
   p.gen++

@@ -4,7 +4,7 @@ import B from '../datos/balance.json'
 import { plano, ancho, cuenta, recetaDe, familia, type Forma, type Receta, type Pieza } from './cuerpo'
 
 export type Genes = { tamano: number; flagelo: number; quimio: number; clorofila: number; ocelo: number; membrana: number; boca: number; adhesion: number; pigmento: number; termo: number; abrigo: number; coraza: number; respira: number }
-export type Habitos = { absorbido: number; movido: number; luz: number; contacto: number; engullido: number; cerca: number; murio: number; hambre: number; divisiones: number; sexo: number; sol: number; calor: number; quemada: number; frio: number; acido: number }
+export type Habitos = { barro: number; oscuro: number; absorbido: number; movido: number; luz: number; contacto: number; engullido: number; cerca: number; murio: number; hambre: number; divisiones: number; sexo: number; sol: number; calor: number; quemada: number; frio: number; acido: number }
 export type Linaje = { nombre: string; plural: string; color: number; genes: Genes; n: number; extinta: boolean; casa: number; nace: number; padre: number; muere: number; pool: Genes[]; forma?: Forma; receta?: Receta }
 export type Cel = { id: number; lin: number; x: number; z: number; dir: number; e: number; cd: number; yo: boolean; vivo: boolean; causa?: string; ck?: string; vx?: number; vz?: number; mengua?: number; virus?: number; pareja?: Genes; pegadas?: number; n?: number; meta?: Nutriente; gesta: number; g: Genes }
 export type Nutriente = { x: number; z: number; vx: number; vz: number; t: number; m?: number } // m: tamaño del bocado
@@ -17,7 +17,7 @@ export type Ambiente = { fum: [number, number][]; frioZ: number; luz: number; ol
 // Un rasgo que pasó de una especie a otra (tragada sin digerir, o por intercambio al rozarse).
 export type Prestamo = { lin: number; de: number; gen: keyof Genes; como: 'tragada' | 'roce' }
 
-export const hab0 = (): Habitos => ({ absorbido: 0, movido: 0, luz: 0, contacto: 0, engullido: 0, cerca: 0, murio: 0, hambre: 0, divisiones: 0, sexo: 0, sol: 0, calor: 0, quemada: 0, frio: 0, acido: 0 })
+export const hab0 = (): Habitos => ({ barro: 0, oscuro: 0, absorbido: 0, movido: 0, luz: 0, contacto: 0, engullido: 0, cerca: 0, murio: 0, hambre: 0, divisiones: 0, sexo: 0, sol: 0, calor: 0, quemada: 0, frio: 0, acido: 0 })
 
 let sig = 1
 export const azar = (a: number, b: number) => a + Math.random() * (b - a)
@@ -74,6 +74,9 @@ export const celulas = (c: Cel) => Math.max(1, c.n ?? 1)
 export const rondas = (c: Cel) => Math.max(0, Math.log2(celulas(c) / Math.max(1, planoLin(c.lin).length)))
 export const maxCel = (c: Cel) => planoLin(c.lin).length * 2 ** (10 + Math.round(c.g.tamano * 10))
 export const completo = (c: Cel) => nDe(c) >= planoLin(c.lin).length && rondas(c) >= 3 // adulto: ya puede tener hijas
+export const tejido = (c: Cel): Record<string, number> => esCuerpo(c) ? cuenta(planoLin(c.lin), nDe(c)) : {}
+// piel dura o con espinas: cuesta mucho más tragarla
+export const duro = (c: Cel) => { if (!esCuerpo(c)) return 0; const q = tejido(c); return ((q.pared ?? 0) + (q.espina ?? 0)) / nDe(c) }
 export const U = 0.3 // tamaño de una célula dentro de un cuerpo o colonia
 export function st(c: Cel) {
   const s = stats(c.g), k = c.pegadas ?? 0
@@ -83,7 +86,7 @@ export function st(c: Cel) {
   // un cuerpo: lo que puede hacer sale de las células que ya le crecieron, y cada una cuesta mantenerla
   const n = nDe(c), q = cuenta(planoLin(c.lin), n), t = (x: string) => q[x] ?? 0, f = 1 + 0.12 * rondas(c) // más células, más reserva y más gasto
   const vel = Math.max(0.5, Math.min(4, 0.7 + 0.6 * t('nadar') + 0.35 * t('aleta') + 0.12 * t('cilio') + 0.15 * t('pata') - 0.03 * n)) * (t('pared') > n / 2 ? 0.8 : 1)
-  return { ...s, vel, emax: s.emax * n * 0.35 * f, gasto: s.gasto * n * 0.3 * f, luz: s.luz * n * 0.15 + 0.5 * t('verde'), vision: s.vision + 2 + 4 * t('ojo'), quimio: s.quimio + 2 + 4 * t('antena'), engulle: t('boca') > 0 || t('pinza') > 0 || c.g.membrana >= 0.3, ratio: 1.2 - 0.1 * Math.min(2, t('pinza')), filtra: 1 + 0.1 * t('cilio') }
+  return { ...s, vel, emax: s.emax * n * 0.35 * f * (1 + 0.05 * t('reserva')), gasto: s.gasto * n * 0.3 * f, luz: s.luz * n * 0.15 + 0.5 * t('verde'), vision: s.vision + 2 + 4 * t('ojo'), quimio: s.quimio + 2 + 4 * t('antena'), engulle: t('boca') > 0 || t('pinza') > 0 || c.g.membrana >= 0.3, ratio: 1.2 - 0.1 * Math.min(2, t('pinza')), filtra: 1 + 0.1 * t('cilio') }
 }
 export const rad = (c: Cel) => esCuerpo(c) ? U * ancho(planoLin(c.lin), nDe(c)) * (1 + 0.05 * rondas(c)) * (c.mengua ?? 1) : c.pegadas && planoLin(c.lin).length ? U * ancho(planoLin(c.lin), c.pegadas + 1) * (c.mengua ?? 1) : radio(c.g, c.e) * (1 + 0.55 * Math.sqrt(c.pegadas ?? 0)) * (c.mengua ?? 1)
 export const radio = (g: Genes, e: number) => 0.32 * Math.sqrt(g.tamano) * (0.75 + 0.5 * Math.max(0, Math.min(1, e / (100 * g.tamano))))
@@ -108,6 +111,8 @@ const hacia = (a: { x: number; z: number }, b: { x: number; z: number }) => Math
 const T = B.mundo.tam / 2 - 1
 const corriente = (z: number, t: number) => z < Z.oscuro ? Math.sin(t * 0.08 + z * 0.13) * B.mundo.corriente * (z < Z.superficie ? 1.5 * amb.ola : 0.6) : 0
 const lento = (z: number) => z > Z.barro ? B.mundo.lentoBarro : 1
+// con patas, el barro no frena: ahí es donde mejor se camina
+const lentoDe = (c: Cel) => esCuerpo(c) && (tejido(c).pata ?? 0) >= 2 ? (c.z > Z.barro ? 1.3 : 1) : lento(c.z)
 const mover = (s: { x: number; z: number; dir: number }, vel: number, dt: number) => {
   s.x = Math.max(-T, Math.min(T, s.x + Math.sin(s.dir) * vel * dt)); s.z = Math.max(Math.min(s.z, Z.orilla), Math.min(T, s.z + Math.cos(s.dir) * vel * dt))
 }
@@ -225,7 +230,7 @@ function nutCerca(c: { x: number; z: number }, radio: number): Nutriente[] {
 }
 export function puedeEngullir(p: Partida, a: Cel, b: Cel, cels?: Cel[]) {
   const s = st(a); if (!s.engulle) return false
-  const ra = rad(a), rb = rad(b) * s.ratio; if (ra < rb) return false
+  const ra = rad(a), rb = rad(b) * s.ratio * (1 + 0.6 * duro(b)); if (ra < rb) return false
   if (ra >= rb * 1.6 || !cels || b.g.adhesion < 0.3) return true
   let n = 0; for (const o of vecinas(b, 1.3, cels)) if (o !== b && o.vivo && o.lin === b.lin && dist(o, b) < 1.3 && ++n >= 2) return false
   return true
@@ -237,7 +242,7 @@ export function puedeEngullir(p: Partida, a: Cel, b: Cel, cels?: Cel[]) {
 let fusionLista = false
 export function puedeFundir(p: Partida, a: Cel, b: Cel) {
   // un cuerpo también absorbe a las células sueltas más chicas; a un cuerpo nadie lo absorbe así
-  return fusionLista && a.lin !== b.lin && !b.pegadas && !esCuerpo(b) && (esCuerpo(a) || !a.pegadas) && rad(a) >= rad(b) * 1.06
+  return fusionLista && a.lin !== b.lin && !b.pegadas && !esCuerpo(b) && (esCuerpo(a) || !a.pegadas) && rad(a) >= rad(b) * 1.06 * (1 + 0.6 * duro(b))
 }
 function fusiones(p: Partida, v: Vida, dt: number) {
   // de a poco: mientras se tocan, la grande le va chupando a la chica; la chica se encoge hasta ser un punto y desaparece.
@@ -267,6 +272,7 @@ function fusiones(p: Partida, v: Vida, dt: number) {
 }
 function engullir(p: Partida, v: Vida, a: Cel, b: Cel) {
   b.vivo = false; a.e = Math.min(st(a).emax, a.e + b.e * 0.7 + 10)
+  const tb = tejido(b), dano = (tb.veneno ?? 0) * 8 + (tb.espina ?? 0) * 4; if (dano) { a.e -= dano; if (a.yo) aviso(v, 'Te hizo daño tragarla: tenía veneno o espinas') } // tragar algo venenoso o con espinas duele
   v.hab[b.lin].murio++; v.bajas[b.lin].tragada = (v.bajas[b.lin].tragada ?? 0) + 1
   if (a.yo) v.yoHab.engullido++; else v.hab[a.lin].engullido++
   if (b.yo) b.causa = `Te envolvió una célula ${p.lin[a.lin].nombre}`
@@ -371,7 +377,7 @@ function decidir(p: Partida, v: Vida, c: Cel, vivas: Cel[], dt: number) {
     if ((puedeEngullir(p, o, c, vivas) || puedeFundir(p, o, c)) && d < da) { da = d; amenaza = o }
     else if ((c.e < s.emax * 0.6 || amb.plaga === c.lin) && (puedeEngullir(p, c, o, vivas) || puedeFundir(p, c, o)) && d < dp) { dp = d; presa = o }
   }
-  let vel = s.vel * 0.7 * lento(c.z)
+  let vel = s.vel * 0.7 * lentoDe(c)
   const peligro = v.fum.find(f => (f.estado === 'aviso' || f.estado === 'erupcion') && dist(f, c) < M.erupcion.radio + 2 && g.termo < 0.8)
   const acido = g.coraza < 0.5 ? p.acidos.find(a => dist(a, c) < a.r + 0.5) : undefined
   if (peligro) { c.dir = hacia(peligro, c); vel = s.vel }
@@ -473,7 +479,7 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
   v.moviendo = !!(ent.x || ent.z)
   const gy = yo.g, sy = st(yo), sprint = ent.sprint && v.moviendo && yo.e > 2
   // te deslizas: nadar empuja, el agua frena de a poco (y quedarte quieta y dejarte llevar no cuesta)
-  const tope = sy.vel * (sprint ? 1.8 : 1) * lento(yo.z)
+  const tope = sy.vel * (sprint ? 1.8 : 1) * lentoDe(yo)
   yo.vx ??= 0; yo.vz ??= 0
   if (v.moviendo) { const m = Math.hypot(ent.x, ent.z) || 1; yo.dir = Math.atan2(ent.x, ent.z); yo.vx += ent.x / m * tope * 2.4 * dt; yo.vz += ent.z / m * tope * 2.4 * dt }
   const fr = Math.max(0, 1 - 1.3 * dt); yo.vx *= fr; yo.vz *= fr
@@ -528,6 +534,7 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
       else if (f.estado !== 'apagada' && d < M.calor.radio) { const q = 1 - d / M.calor.radio; c.e -= M.calor.dano * q * Math.max(0, 1 - g.termo / 1.2) * dt; h.calor += q * dt * 0.6; if (c.e <= 0) { h.quemada++; ponCausa(c, 'Te acercaste demasiado al calor', 'calor') } }
     }
     if (enTierra(c.z)) { c.e -= M.ola.seca * dt; if (c.e <= 0) ponCausa(c, 'Una ola te dejó en la arena', 'tierra') }
+    const zz = zona(c.z); if (zz === 'barro') h.barro += dt; else if (zz === 'oscuro') h.oscuro += dt
     if (enFrio(c.z)) { h.frio += dt; c.e -= M.frio.dano * Math.max(0, 1 - g.abrigo) * dt; if (c.e <= 0) ponCausa(c, 'Te congelaste en el fondo', 'frio') }
     // después del gran cambio, el oxígeno envenena a quien no sabe usarlo (el barro queda libre de él)
     if (p.oxidado && c.z < Z.barro && g.respira < 0.5) { c.e -= B.oxigeno.dano * p.oxNivel * (1 - g.respira / 0.5) * dt; if (c.e <= 0) ponCausa(c, 'El oxígeno te envenenó', 'oxigeno') }
