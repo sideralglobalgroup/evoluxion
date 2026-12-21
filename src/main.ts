@@ -128,7 +128,15 @@ function mostrarSalto() {
 function iniciar(d: any) {
   if (import.meta.env.DEV) (window as any).__ev = () => ({ p, v }) // solo para probar
   const guardada = d?.p ?? cargado()
-  if (guardada?.amb && guardada.lin?.[0]?.pool && guardada.hace && guardada.reto) { p = guardada; empezarVida() } else nuevaEspecie()
+  if (guardada?.amb && guardada.lin?.[0]?.pool && guardada.hace && guardada.reto) {
+    p = guardada; empezarVida()
+    if (!d?.p && p.gen > 1) { // al abrir: ¿seguir donde quedaste o empezar de nuevo?
+      const i = $('intro'); i.innerHTML = `<p>Tienes una partida guardada en el capítulo ${p.gen}.</p><div><button id="seguirG">Seguir en el capítulo ${p.gen}</button> <button id="nuevaG">Empezar de nuevo desde la célula</button></div>`
+      i.hidden = false; pausa = true
+      $('seguirG').onclick = () => { i.hidden = true; pausa = false }
+      $('nuevaG').onclick = () => { i.hidden = true; pausa = false; nuevaEspecie() }
+    }
+  } else nuevaEspecie()
   setTimeout(() => $('ayuda').classList.add('oculta'), 30000) // la ayuda se esconde sola; H la vuelve a mostrar
   hot?.snapshot(() => ({ p }))
   let t0 = performance.now(), cuadro = 0
