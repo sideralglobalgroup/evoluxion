@@ -166,7 +166,7 @@ export function saltar(p: Partida, v: Vida) {
   // el caos llega: desde la generación 2, a algunas de una especie les aparece por azar la membrana para tragar
   const caza = (L: Linaje) => L.pool.some(g => g.membrana >= 0.5)
   const candidatas = p.lin.map((_, k) => k).filter(k => !p.lin[k].extinta && (k || div))
-  if (p.gen >= 2 && !p.caos && !p.lin.some(L => !L.extinta && caza(L)) && Math.random() < (p.gen >= 3 ? 1 : 0.6) && candidatas.length) {
+  if (p.gen >= 2 && !p.caos && !p.lin.some(L => !L.extinta && caza(L)) && Math.random() < 0.5 && candidatas.length) {
     const k = candidatas[Math.floor(Math.random() * candidatas.length)], L = p.lin[k]
     p.caos = true
     for (const g of L.pool.slice(0, Math.ceil(L.pool.length / 3))) { g.membrana = 0.55; g.tamano = Math.min(2.5, g.tamano + 0.3) }
@@ -232,6 +232,7 @@ export function saltar(p: Partida, v: Vida) {
     const a = antes[k], b = sig[k], por = vivido[k]
     if (a < 0.05 && b >= 0.05) cuerpo.unshift(por
       ? `¡Wow! ${por}. Eso estresó a tus células, copiaron peor sus genes… y a una de tus descendientes le salió ${CUERPO[k]}. Las que la tenían aguantaron mejor. Veamos a dónde nos lleva esto…`
+      : v.presion ? `Las demás especies cambiaron a tu alrededor y tu linaje no podía quedarse atrás. A una de tus descendientes le salió ${CUERPO[k]}, y las que la tenían se defendieron mejor. Veamos a dónde nos lleva esto…`
       : `¡Algo raro! Al copiarse, un gen salió distinto: a tu descendiente le salió ${CUERPO[k]}. Nadie sabe todavía si sirve para algo. Veamos a dónde nos lleva esto…`)
     else if (a >= 0.05 && b < 0.05) cuerpo.push(`Ya no tienes ${CUERPO[k]}: mantenerlo costaba energía y no te estaba sirviendo.`)
     else if (Math.abs(b - a) > 0.06 && k !== 'tamano' && b > a && por) cuerpo.push(`Más ${CUERPO[k]}: ${por.toLowerCase()}, y ahí sobrevivían las que tenían más.`)
@@ -241,13 +242,13 @@ export function saltar(p: Partida, v: Vida) {
   const paso = Math.round(v.edad) // el reloj ya corrió en vivo (1 segundo ≈ 1 millón de años)
 
   // ¿nació un cuerpo de muchas células?
-  // las hijas pegadas dejan de separarse; si no pasó antes, al final de la era de las células pasa igual (en alguna descendiente)
+  // las hijas pegadas dejan de separarse. El tiempo no obliga a nada: si tu linaje nunca se pega, sigue siendo célula (como las bacterias de hoy)
   const peg = v.yo.vivo ? v.yo.pegadas ?? 0 : 0; p.pegadas = peg
   if (peg && !p.cuerpo) causas.push(`Tu colonia llegó a ${peg + 1} células pegadas. Tus descendientes siguen pegándose así.`)
-  const multicelular = !p.cuerpo && !extinto && (peg >= 7 || p.gen >= B.generaciones)
+  const multicelular = !p.cuerpo && !extinto && peg >= 7
   let forma = ''
   if (multicelular) {
-    p.cuerpo = formaDe(L0.genes); forma = p.cuerpo; L0.forma = p.cuerpo
+    p.cuerpo = formaDe(L0.genes); forma = p.cuerpo; L0.forma = p.cuerpo; p.cuerpoDesde = p.gen
     // no fuiste la única: otras especies también se juntan, y una se vuelve cazadora
     const otras = p.lin.filter((L, k) => k && !L.extinta && !L.forma).sort(() => Math.random() - 0.5).slice(0, 2)
     otras.forEach((L, i) => { if (i === 0) for (const g of L.pool) { g.membrana = Math.max(g.membrana, 0.6); g.tamano = Math.max(g.tamano, 0.9) } L.forma = i === 0 ? 'lamina' : formaDe(L.genes); L.genes = media(L.pool); L.n = Math.min(L.n, 8); eco.push(`No fuiste la única: las ${L.plural} también se volvieron cuerpo (${FORMAS[L.forma].nombre.toLowerCase()})${i === 0 ? ', y comen lo que tocan' : ''}.`) })
@@ -258,7 +259,7 @@ export function saltar(p: Partida, v: Vida) {
   const d = forma ? FORMAS[p.cuerpo!].dato : dato(p, temas)
   p.historia.push({ gen: p.gen, texto: [...causas, ...eco, ...mar], fin: v.fin })
   p.gen++
-  return { antes, causas, eco, mar, multicelular, forma, extinto, paso, dato: d, cuerpo: cuerpo.length ? cuerpo : ['Tus descendientes siguen iguales: esta vez no cambió nada.'] }
+  return { antes, causas, eco, mar, multicelular, forma, extinto, paso, dato: d, cuerpo: cuerpo.length ? cuerpo : v.presion ? ['El mar cambió y tu linaje todavía no encuentra cómo responder. Las que salgan distintas tendrán su oportunidad.'] : ['Tu linaje casi no cambió. Cuando a una especie le va bien donde vive, los cambios no se quedan: las cianobacterias siguen casi iguales desde hace más de 2.000 millones de años.'] }
 }
 
 // En qué se está convirtiendo tu linaje.

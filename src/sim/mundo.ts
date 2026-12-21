@@ -31,7 +31,7 @@ export function nuevaPartida() {
   const lin = ([['tu linaje', 'tus células', 0xff8a2a, -8], ['celeste', 'celestes', 0x8fdcff, -15], ['roja', 'rojas', 0xff6a6a, 11]] as [string, string, number, number][])
     .map(([nombre, plural, color, casa], k): Linaje => { const n = k ? B.mundo.porLinaje : B.mundo.clones; return { nombre, plural, color, casa, genes: { ...B.genes }, n, extinta: false, nace: 1, padre: -1, muere: 0, pool: Array.from({ length: n }, () => ({ ...B.genes })) } })
   return {
-    gen: 1, hace: 3900, cuerpo: null as Forma | null, pegadas: 0, oxNivel: 0, reto: 'Crece. Que tu linaje sea más que tú.', capitulo: 'El mar en calma', sigYo: null as Genes | null, oxigeno: 0, oxidado: false, acidos, inicial: { ...B.genes } as Genes, rocas, lin, caos: false,
+    gen: 1, hace: 3900, cuerpo: null as Forma | null, pegadas: 0, oxNivel: 0, reto: 'Crece. Que tu linaje sea más que tú.', capitulo: 'El mar en calma', sigYo: null as Genes | null, oxigeno: 0, oxidado: false, acidos, inicial: { ...B.genes } as Genes, rocas, lin, caos: false, cuerpoDesde: 0,
     amb: { fum: B.mundo.fumarolas.map(f => [f[0], f[1]]), frioZ: B.mundo.frio.z, luz: 1, ola: 1 } as Ambiente,
     vistos: [] as string[], // frases del narrador que ya se dijeron (cada una una sola vez)
     historia: [] as { gen: number; texto: string[]; fin: string }[],
@@ -119,6 +119,14 @@ function regalo(p: Partida, v: Vida, c: Cel) {
 }
 const ponCausa = (c: Cel, t: string, k: string) => { if (!c.causa) { c.causa = t; c.ck = k } }
 
+// La Reina Roja: si las demás especies ganaron algo que tú no tienes, o el mar se puso duro (cazadoras, oxígeno),
+// tu linaje está presionado: las hijas que salen distintas tienen más chance, y así nunca se queda sin salida.
+export function presionDe(p: Partida) {
+  const mio = p.lin[0].genes, rivales = p.lin.filter((L, k) => k && !L.extinta)
+  const atras = (Object.keys(mio) as (keyof Genes)[]).some(k => k !== 'tamano' && mio[k] < 0.05 && rivales.some(L => L.genes[k] >= 0.3))
+  const cazan = p.caos && mio.coraza < 0.2 && mio.membrana < 0.3 && mio.tamano < 1
+  return atras || cazan || (p.oxidado && mio.respira < 0.3)
+}
 export function nuevaVida(p: Partida) {
   amb = p.amb; fijarForma(p)
   const cels: Cel[] = [], emax = (k: number) => 100 * p.lin[k].genes.tamano
@@ -142,7 +150,7 @@ export function nuevaVida(p: Partida) {
     cuerpos: 1, muertes: [] as string[], estres: p.lin.map(() => 0), bajas: p.lin.map(() => ({} as Record<string, number>)),
     todas: p.lin.map((_, k) => cels.filter(c => c.lin === k).map(c => c.g)), novedades: [] as { lin: number; gen: keyof Genes; id: number }[], prestamos: [] as Prestamo[], narra: '', narraT: 0,
     yoHab: hab0(), hab: p.lin.map(hab0),
-    msgR: -99, chupaT: 0, meta: null as Meta | null, premio: false,
+    msgR: -99, chupaT: 0, presion: presionDe(p), meta: null as Meta | null, premio: false,
     blanco: null as Genes | null, dona: null as { g: Genes; lin: number } | null, regalos: [] as { lin: number; gen: keyof Genes; de: number }[], pulso: 0, dia: 1, virusT: amb.virus ? azar(15, 35) : -1,
     ruido: [] as string[], // sonidos que ocurrieron este cuadro (el audio los lee)
   }
@@ -203,7 +211,7 @@ function fusiones(p: Partida, v: Vida, dt: number) {
     const hermana = o.lin === 0 && v.chupaT > 0 && !p.cuerpo && !y.pegadas && !o.pegadas && rad(y) >= rad(o) * 1.06
     const [g, c] = puedeFundir(p, y, o) || hermana ? [y, o] : puedeFundir(p, o, y) ? [o, y] : [null, null]
     if (!g || !c || rad(o) + rad(y) - dist(o, y) <= 0) { if (o.mengua && o.mengua < 1) o.mengua = Math.min(1, o.mengua + dt * 0.04); continue }
-    const toque = rad(o) + rad(y) - dist(o, y), e0 = Math.max(1, c.e), q = Math.min(c.e, dt * (20 + 80 * toque))
+    const toque = rad(o) + rad(y) - dist(o, y), e0 = Math.max(1, c.e), q = Math.min(c.e, dt * (20 + 80 * toque) * (c === y ? 0.5 : 1))
     c.e -= q; g.e = Math.min(st(g).emax, g.e + q * 0.9); c.mengua = (c.mengua ?? 1) * Math.sqrt(Math.max(0.01, c.e / e0))
     if (g === y) { v.pulso = 0.12; if (Math.random() < dt * 6) v.ruido.push('comer') }
     if (c.mengua > 0.12 && c.e > 0.5) continue
@@ -257,7 +265,7 @@ function partir(p: Partida, v: Vida, c: Cel) {
   // con pareja, la hija mezcla rasgo por rasgo lo de las dos madres
   const base = c.pareja ? mezclar(p, v, c, c.pareja) : c.g; c.pareja = undefined
   // en el primer capítulo todas son burbujas simples: lo nuevo (colas, sensores…) recién aparece después
-  const lugar = lugarEstres(p, v, c), m = mutar(base, !!lugar, p.gen > 1), h = cel(c.lin, c.x + azar(-0.6, 0.6), c.z + azar(-0.6, 0.6), c.e, m.g)
+  const lugar = lugarEstres(p, v, c), m = mutar(base, !!lugar || (c.lin === 0 && v.presion), p.gen > 1), h = cel(c.lin, c.x + azar(-0.6, 0.6), c.z + azar(-0.6, 0.6), c.e, m.g)
   v.cels.push(h); v.todas[c.lin].push(m.g)
   if (lugar) v.estres[c.lin]++
   if (m.nuevo) { v.novedades.push({ lin: c.lin, gen: m.nuevo, id: h.id }); if (c.yo) { aviso(v, `¡Tu hija nació distinta: con ${CUERPO[m.nuevo]}!`); narrar(p, v, 'mutante') } }

@@ -118,7 +118,8 @@ function mostrarSalto() {
   const fin = v.fin, r = saltar(p, v)
   fijarForma(p)
   gAntes = { ...v.yo.g }; gDespues = { ...p.sigYo! }; morph = 0
-  const ultimo = r.extinto || p.gen > B.generaciones + B.etapasCuerpo
+  // la historia termina al llegar al presente, o tras un buen trecho siendo cuerpo; el reloj no te obliga a cambiar
+  const ultimo = r.extinto || p.hace <= 0 || (!!p.cuerpo && p.gen - (p.cuerpoDesde ?? 0) > B.etapasCuerpo)
   modo = ultimo ? 'fin' : 'salto'
   const li = (a: string[]) => a.map(x => `<p>${esc(x)}</p>`).join('')
   const total = 3900 - p.hace, F = p.cuerpo ? FORMAS[p.cuerpo] : null
@@ -128,7 +129,7 @@ function mostrarSalto() {
       : r.extinto ? '' : `<h3>${p.cuerpo ? 'Tu nuevo cuerpo' : 'Tu nueva célula'}</h3><div class="cuerpo">${li(r.cuerpo)}</div>`}
     ${li(r.causas)}${r.eco.length ? `<h3>El resto del mar</h3>${li(r.eco)}` : ''}${r.mar.length ? `<h3>El mar cambia</h3>${li(r.mar)}` : ''}${r.dato ? `<p class="dato">Dato real: ${esc(r.dato)}</p>` : ''}
     ${ultimo ? `<h2>${r.extinto ? 'Tu linaje se extinguió' : 'Fin de esta historia'}</h2>
-      <p>${r.extinto ? 'No quedó ninguna de tus células. Les pasa a casi todas las especies: el mar sigue sin ti.' : `Pasaron ${miles(total)} millones de años desde la primera célula. Tu linaje llegó a ser esto:`}</p>
+      <p>${r.extinto ? 'No quedó ninguna de tus células. Les pasa a casi todas las especies: el mar sigue sin ti.' : `Pasaron ${miles(total)} millones de años desde la primera célula. Tu linaje llegó a ser esto:${p.cuerpo ? '' : ' nunca dejó de ser una célula, y le fue bien así: las bacterias siguen siendo la vida más abundante del planeta.'}`}</p>
       <p class="esp">${esc(especie(p))}</p><h3>El árbol de la vida</h3>${arbol()}
       <button id="otra">Empezar otra vez desde la célula</button>` : `<button id="seguir">${r.multicelular ? 'Seguir como cuerpo' : 'Seguir con una descendiente'}</button>`}`
   if (!ultimo) { pasoTiempo(r, F); return } // sin panel: una frase grande y el mar sigue
