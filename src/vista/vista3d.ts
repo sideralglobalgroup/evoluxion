@@ -13,16 +13,20 @@ export class Vista {
   fijo = new THREE.Group()
   mallas = new Map<number, THREE.Group>()
   restos = new Map<number, THREE.Mesh>()
-  pieles: THREE.MeshLambertMaterial[] = []
   // capas que muestran habilidades invisibles: pared dura, escarcha (frío), brillo rojizo (calor)
-  capas: { coraza: THREE.MeshLambertMaterial; escarcha: THREE.MeshBasicMaterial; brillo: THREE.MeshBasicMaterial }[] = []
+  capas = {
+    coraza: lam(0x9a9080, { transparent: true, opacity: 0.45, flatShading: true }),
+    escarcha: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, wireframe: true }),
+    brillo: new THREE.MeshBasicMaterial({ color: 0xff4010, transparent: true, opacity: 0.3, side: THREE.BackSide, fog: false }),
+  }
   geo = {
     esfera: new THREE.SphereGeometry(1, 20, 14), nucleo: new THREE.SphereGeometry(0.35, 10, 8), ojo: new THREE.SphereGeometry(0.18, 8, 6),
     flag: new THREE.ConeGeometry(0.12, 1, 5).rotateX(-Math.PI / 2).translate(0, 0, -0.5), boca: new THREE.CircleGeometry(0.35, 12), nut: new THREE.SphereGeometry(0.1, 6, 4), capa: new THREE.SphereGeometry(1.12, 16, 10), escarcha: new THREE.IcosahedronGeometry(1.2, 0),
+    antena: new THREE.ConeGeometry(0.05, 0.8, 4).rotateX(Math.PI / 2).translate(0, 0, 0.4), mito: new THREE.SphereGeometry(0.11, 6, 4).scale(1.7, 1, 1),
   }
   m = {
     nucleo: lam(0x3a2a40), flag: lam(0xe8d8c0), ojo: new THREE.MeshBasicMaterial({ color: 0xff2020 }),
-    boca: new THREE.MeshBasicMaterial({ color: 0x1a0a10, side: THREE.DoubleSide }), resto: lam(0x8a7a70),
+    boca: new THREE.MeshBasicMaterial({ color: 0x1a0a10, side: THREE.DoubleSide }), resto: lam(0x8a7a70), antena: lam(0xf0e0b0), mito: lam(0xff7a30),
   }
   nutLejos = new THREE.InstancedMesh(this.geo.nut, new THREE.MeshBasicMaterial({ color: 0xfff0a0 }), 700)
   nutSentidos = new THREE.InstancedMesh(this.geo.nut, new THREE.MeshBasicMaterial({ color: 0xffe060, fog: false }), 700)
@@ -79,43 +83,38 @@ export class Vista {
 
   celda(c: Cel) {
     const g = new THREE.Group(), add = (n: string, geo: THREE.BufferGeometry, m: THREE.Material) => { const o = new THREE.Mesh(geo, m); o.name = n; g.add(o); return o }
-    if (!this.pieles[c.lin]) this.pieles[c.lin] = lam(0xffffff, { transparent: true, opacity: 0.82 })
-    add('cuerpo', this.geo.esfera, this.pieles[c.lin]); add('nucleo', this.geo.nucleo, this.m.nucleo).position.set(0, 0.1, -0.1)
+    add('cuerpo', this.geo.esfera, lam(0xffffff, { transparent: true, opacity: 0.82 })) // piel propia: cada célula tiene su color
+    for (const sx of [-1, 1]) { const a = add('antena', this.geo.antena, this.m.antena); a.position.set(0.3 * sx, 0.35, 0.8); a.rotation.y = 0.35 * sx }
+    for (const [x, y, z] of [[0.35, -0.1, 0.2], [-0.3, 0.05, 0.35], [0.05, -0.2, -0.45]]) { const m = add('mito', this.geo.mito, this.m.mito); m.position.set(x, y, z); m.rotation.y = x * 4 }
+    add('nucleo', this.geo.nucleo, this.m.nucleo).position.set(0, 0.1, -0.1)
     add('flag', this.geo.flag, this.m.flag).position.set(0, 0, -0.9)
     add('ojo', this.geo.ojo, this.m.ojo).position.set(0, 0.55, 0.7)
     add('boca', this.geo.boca, this.m.boca).position.set(0, 0, 1.01)
-    if (!this.capas[c.lin]) this.capas[c.lin] = {
-      coraza: lam(0x9a9080, { transparent: true, opacity: 0.4, flatShading: true }),
-      escarcha: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, wireframe: true }),
-      brillo: new THREE.MeshBasicMaterial({ color: 0xff4010, transparent: true, opacity: 0.25, side: THREE.BackSide, fog: false }),
-    }
-    const k = this.capas[c.lin]
+    const k = this.capas
     add('coraza', this.geo.capa, k.coraza); add('escarcha', this.geo.escarcha, k.escarcha); add('brillo', this.geo.capa, k.brillo).scale.setScalar(1.15)
     return g
   }
 
   dibujar(p: Partida, v: Vida, primerPlano = false) {
-    const t = v.reloj, yo = v.yo, sy = stats(p.lin[0].genes)
-    p.lin.forEach((L, k) => {
-      this.pieles[k]?.color.setHex(L.color).lerp(VERDE, Math.min(1, L.genes.clorofila)).lerp(OSCURO, Math.min(0.7, L.genes.pigmento * 0.6))
-      const cp = this.capas[k]; if (!cp) return
-      cp.coraza.opacity = Math.min(0.7, L.genes.coraza * 0.6); cp.escarcha.opacity = Math.min(0.6, L.genes.abrigo * 0.5); cp.brillo.opacity = Math.min(0.5, L.genes.termo * 0.4) * (0.7 + 0.3 * Math.sin(t * 3))
-    })
+    const t = v.reloj, yo = v.yo, sy = stats(yo.g)
+    this.capas.brillo.opacity = 0.3 * (0.7 + 0.3 * Math.sin(t * 3))
     const vivos = new Set<number>()
     for (const c of v.cels) {
       vivos.add(c.id)
       let o = this.mallas.get(c.id)
       if (!o) { o = this.celda(c); this.mallas.set(c.id, o); this.esc.add(o) }
-      const g = p.lin[c.lin].genes, r = radio(g, c.e), q = (n: string) => o!.getObjectByName(n)!
+      const g = c.g, r = radio(g, c.e), q = (n: string) => o!.getObjectByName(n)!, todos = (n: string, f: (m: THREE.Object3D) => void) => o!.children.forEach(m => m.name === n && f(m))
       o.position.set(c.x, fondoY(c.z) + 0.2 + Math.sin(t * 1.5 + c.id) * 0.05, c.z); o.rotation.y = c.dir; o.scale.setScalar(r); if (c.gesta > 0) { const k = 1 - c.gesta / B.vida.gestacion; o.scale.set(r * (1 + 0.6 * k), r * (1 - 0.15 * k), r * (1 - 0.1 * k)) }
+      const piel = q('cuerpo') as THREE.Mesh; (piel.material as THREE.MeshLambertMaterial).color.setHex(p.lin[c.lin].color).lerp(VERDE, Math.min(1, g.clorofila)).lerp(OSCURO, Math.min(0.7, g.pigmento * 0.6))
+      todos('antena', a => { a.visible = g.quimio >= 0.1; a.scale.set(1, 1, 0.5 + g.quimio) }); todos('mito', m => m.visible = g.respira >= 0.1)
       const mb = Math.min(1, g.membrana); q('cuerpo').scale.set(1 + 0.14 * mb * Math.sin(t * 5 + c.id), 1, 1 + 0.14 * mb * Math.cos(t * 4 + c.id))
       const f = q('flag'); f.visible = g.flagelo >= 0.05; f.scale.set(1, 1, 0.6 + 1.6 * g.flagelo); f.rotation.y = Math.sin(t * 12 + c.id) * 0.4
       const e = q('ojo'); e.visible = g.ocelo >= 0.1; e.scale.setScalar(0.6 + g.ocelo)
       q('boca').visible = g.boca >= 0.5
-      q('coraza').visible = g.coraza >= 0.1; q('escarcha').visible = g.abrigo >= 0.1; q('brillo').visible = g.termo >= 0.1
+      q('coraza').visible = g.coraza >= 0.1; q('coraza').scale.setScalar(0.97 + 0.1 * g.coraza); q('escarcha').visible = g.abrigo >= 0.1; q('escarcha').scale.setScalar(0.9 + 0.2 * g.abrigo); q('brillo').visible = g.termo >= 0.1; q('brillo').scale.setScalar(1.05 + 0.15 * g.termo)
       q('escarcha').rotation.y = t * 0.3
     }
-    for (const [id, o] of this.mallas) if (!vivos.has(id)) { this.esc.remove(o); this.mallas.delete(id) }
+    for (const [id, o] of this.mallas) if (!vivos.has(id)) { this.esc.remove(o); ((o.getObjectByName('cuerpo') as THREE.Mesh).material as THREE.Material).dispose(); this.mallas.delete(id) }
     const rv = new Set<number>()
     for (const r of v.restos) {
       rv.add(r.id)
@@ -127,12 +126,12 @@ export class Vista {
     let a = 0, b = 0
     for (const n of v.nut) {
       this.mt.makeTranslation(n.x, fondoY(n.z) + 0.1 + Math.sin(t + n.x) * 0.1, n.z)
-      if (p.lin[0].genes.quimio >= 0.1 && Math.hypot(n.x - yo.x, n.z - yo.z) < sy.quimio) { if (b < 700) this.nutSentidos.setMatrixAt(b++, this.mt) }
+      if (yo.g.quimio >= 0.1 && Math.hypot(n.x - yo.x, n.z - yo.z) < sy.quimio) { if (b < 700) this.nutSentidos.setMatrixAt(b++, this.mt) }
       else if (a < 700) this.nutLejos.setMatrixAt(a++, this.mt)
     }
     this.nutLejos.count = a; this.nutSentidos.count = b
     this.nutLejos.instanceMatrix.needsUpdate = this.nutSentidos.instanceMatrix.needsUpdate = true
-    const ry = radio(p.lin[0].genes, yo.e); this.anillo.position.set(yo.x, fondoY(yo.z) - 0.3, yo.z); this.anillo.scale.setScalar(ry * 1.8 + 0.4)
+    const ry = radio(yo.g, yo.e); this.anillo.position.set(yo.x, fondoY(yo.z) - 0.3, yo.z); this.anillo.scale.setScalar(ry * 1.8 + 0.4)
     v.fum.forEach((f, i) => {
       const b = this.brasas[i], ch = this.chorros[i]; if (!b) return
       const m = b.material as THREE.MeshBasicMaterial
@@ -141,6 +140,7 @@ export class Vista {
     })
     p.acidos.forEach((a, i) => { const m = this.acidos[i]; if (!m) return; m.position.set(a.x, fondoY(a.z) - 0.4, a.z); m.scale.setScalar(a.r); (m.material as THREE.MeshBasicMaterial).opacity = 0.06 + 0.05 * Math.sin(t * 2 + a.fase) })
     // más hondo, más oscuro
+    this.claro.setHex(p.oxidado ? 0x6cc8ef : 0x6cc4a4) // antes del oxígeno, el mar con hierro era verdoso
     const yy = fondoY(yo.z), hondo = Math.min(1, Math.max(0, -yy / 18))
     const fondoCol = this.claro.clone().lerp(this.oscuro, hondo); (this.esc.background as THREE.Color).copy(fondoCol); this.esc.fog!.color.copy(fondoCol)
     this.hemi.intensity = 1.8 - 1.3 * hondo

@@ -100,7 +100,8 @@
   "pigmento": 0,
   "termo": 0,
   "abrigo": 0,
-  "coraza": 0
+  "coraza": 0,
+  "respira": 0
  },
  "rangos": {
   "tamano": [
@@ -150,12 +151,17 @@
   "coraza": [
    0,
    1.5
+  ],
+  "respira": [
+   0,
+   1.5
   ]
  },
- "ritmoEvolucion": 0.18,
  "mutacion": {
-  "base": 0.12,
-  "porHabito": 0.4
+  "sigma": 0.05,
+  "sigmaEstres": 0.12,
+  "nueva": 0.06,
+  "nuevaEstres": 0.15
  },
  "simbiosis": {
   "prob": 0.15,
@@ -165,5 +171,10 @@
   "prob": 0.2,
   "minimo": 6,
   "max": 6
+ },
+ "oxigeno": {
+  "umbral": 0.6,
+  "dano": 0.8,
+  "gasto": 0.06
  }
 }

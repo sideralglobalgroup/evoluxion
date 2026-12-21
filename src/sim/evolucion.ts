@@ -1,73 +1,75 @@
-// El salto de generación. Las habilidades no se eligen: aparecen por mutación al azar,
-// y los hábitos deciden si se quedan, crecen o se pierden. Lo mismo vale para las otras especies.
+// El salto de generación. Nadie elige nada: cada hija nace un poco distinta (mutación al azar),
+// y solo heredan las que sobreviven (selección natural) o las que tuvieron suerte (deriva).
 // También cambia el mar, nacen especies nuevas y otras se extinguen.
 import B from '../datos/balance.json'
-import { azar, type Partida, type Vida, type Genes, type Habitos, type Linaje } from './mundo'
+import { azar, type Partida, type Vida, type Genes, type Linaje } from './mundo'
 
 export const NOMBRE: Record<keyof Genes, string> = {
   tamano: 'Tamaño', flagelo: 'Flagelo (cola para nadar)', quimio: 'Sensores químicos', clorofila: 'Clorofila (energía de la luz)',
   ocelo: 'Mancha ocular', membrana: 'Membrana flexible', boca: 'Boca', adhesion: 'Adhesión (vivir pegadas)',
-  pigmento: 'Pigmento (protege del sol)', termo: 'Resistencia al calor', abrigo: 'Resistencia al frío', coraza: 'Pared dura',
+  pigmento: 'Pigmento (protege del sol)', termo: 'Resistencia al calor', abrigo: 'Resistencia al frío', coraza: 'Pared dura', respira: 'Respirar oxígeno',
 }
 // Cada rasgo dicho con artículo, para la narración.
 const DOC: Record<keyof Genes, string> = {
   tamano: 'un cuerpo más grande', flagelo: 'una cola para nadar', quimio: 'una forma de oler la comida', clorofila: 'un verde que come luz',
   ocelo: 'una mancha que siente la luz', membrana: 'una membrana capaz de envolver', boca: 'una abertura para tragar', adhesion: 'una piel pegajosa',
-  pigmento: 'un color que protege del sol', termo: 'una química que aguanta el calor', abrigo: 'una química que aguanta el frío', coraza: 'una pared dura',
+  pigmento: 'un color que protege del sol', termo: 'una química que aguanta el calor', abrigo: 'una química que aguanta el frío', coraza: 'una pared dura', respira: 'una forma de usar el oxígeno',
 }
 const VENTAJA: Record<keyof Genes, string> = {
   tamano: 'las grandes guardaban más energía', flagelo: 'las que nadaban mejor comían primero', quimio: 'las que olían de lejos comían más',
   clorofila: 'la luz les daba de comer', ocelo: 'encontraban mejores lugares', membrana: 'podían tragarse a otras', boca: 'tragaban más rápido',
-  adhesion: 'juntas se protegían', pigmento: 'el sol las quemaba menos', termo: 'comían junto al fuego sin morir', abrigo: 'el frío ya no las mataba', coraza: 'cruzaban el ácido',
+  adhesion: 'juntas se protegían', pigmento: 'el sol las quemaba menos', termo: 'comían junto al fuego sin morir', abrigo: 'el frío ya no las mataba', coraza: 'cruzaban el ácido', respira: 'el oxígeno les daba más energía',
 }
-// Nacer bajo estrés: las hijas mutan más, y lo más probable es que les aparezca la defensa contra ese estrés.
-const DEFENSA: Record<string, keyof Genes> = { sol: 'pigmento', acido: 'coraza', frio: 'abrigo', calor: 'termo' }
-const DONDE: Record<string, string> = { sol: 'bajo el sol', acido: 'dentro del ácido', frio: 'en el hielo', calor: 'junto al fuego' }
-function estres(g: Genes, cuenta: Record<string, number>, tu: boolean): string[] {
-  const out: string[] = []
-  for (const [lugar, n] of Object.entries(cuenta)) {
-    const gen = DEFENSA[lugar], [, max] = (B.rangos as any)[gen], antes = g[gen]
-    if (Math.random() < Math.min(0.85, 0.25 * n)) g[gen] = Math.min(max, Math.max(0.2, g[gen] + 0.08 * n))
-    else continue
-    if (tu) out.push(`${n >= 2 ? `${Math.round(n)} de tus hijas nacieron` : 'Una de tus hijas nació'} ${DONDE[lugar]}: ${n >= 2 ? 'mutaron' : 'mutó'} más, y ${antes < 0.05 ? `les apareció ${DOC[gen]}` : `${el(DOC[gen])} se hizo más fuerte`}.`)
-    else out.push(`${DONDE[lugar]}: ${antes < 0.05 ? `les apareció ${DOC[gen]}` : `${el(DOC[gen])} se hizo más fuerte`}`)
-  }
-  return out
+// Cómo se dice "tenían más de esto".
+const MAS: Record<keyof Genes, string> = {
+  tamano: 'cuerpos más grandes', flagelo: 'colas más largas', quimio: 'mejor olfato químico', clorofila: 'más verde para comer luz',
+  ocelo: 'manchas oculares más grandes', membrana: 'membranas más flexibles', boca: 'bocas más grandes', adhesion: 'pieles más pegajosas',
+  pigmento: 'más color contra el sol', termo: 'más resistencia al calor', abrigo: 'más resistencia al frío', coraza: 'paredes más duras', respira: 'más capacidad de usar el oxígeno',
 }
+const CAUSA: Record<string, string> = { calor: 'el calor de las fumarolas', sol: 'el sol', frio: 'el hielo', acido: 'el ácido', tragada: 'otras células que las tragaron', hambre: 'el hambre', tierra: 'las olas que las dejaron en la arena', oxigeno: 'el oxígeno' }
+// Qué rasgo salva de cada muerte.
+const SALVA: Record<string, keyof Genes> = { sol: 'pigmento', acido: 'coraza', frio: 'abrigo', calor: 'termo', oxigeno: 'respira', tragada: 'tamano', hambre: 'quimio', tierra: 'flagelo' }
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1)
 const el = (t: string) => t.replace(/^un /, 'el ').replace(/^una /, 'la ')
+const claves = (g: Genes) => Object.keys(g) as (keyof Genes)[]
+export const media = (gs: Genes[]): Genes => { const m = { ...gs[0] }; for (const k of claves(m)) m[k] = gs.reduce((s, g) => s + g[k], 0) / gs.length; return m }
+const muestra = <T>(a: T[], n: number) => [...a].sort(() => Math.random() - 0.5).slice(0, n)
+const mayor = (r: Record<string, number>) => Object.entries(r).sort((a, b) => b[1] - a[1])[0]?.[0]
+export const miles = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
 
-// Cuánto empujó cada hábito a cada rasgo (0 = nada, 1 = mucho). k reparte los hábitos de una especie entre sus individuos.
-function impulsos(h: Habitos, k = 1): Record<keyof Genes, number> {
-  const f = (x: number) => Math.min(1.5, x / k)
-  return {
-    tamano: f(h.absorbido / 500 + h.engullido * 0.1), flagelo: f(h.movido / 400), quimio: f(h.absorbido / 700 + h.movido / 1200),
-    clorofila: f(h.luz / 80), ocelo: f(h.luz / 160 + h.movido / 1000), membrana: f(h.contacto / 15), boca: f(h.engullido / 4), adhesion: f(h.cerca / 200),
-    pigmento: f(h.sol / 40), termo: f(h.calor / 6), abrigo: f(h.frio / 40), coraza: f(h.acido / 20),
-  }
+// El rasgo en que más se distinguen las que sobrevivieron de todas las que vivieron.
+function seleccion(todas: Genes[], vivas: Genes[]) {
+  if (!todas.length || !vivas.length) return null
+  const a = media(todas), b = media(vivas)
+  const r = claves(a).map(k => ({ gen: k, d: b[k] - a[k] })).filter(x => x.gen === 'tamano' ? Math.abs(x.d) > 0.04 : x.d > 0.02).sort((x, y) => Math.abs(y.d) - Math.abs(x.d))
+  return r[0] ?? null
 }
 
-type Cambio = { gen: keyof Genes; tipo: 'aparece' | 'crece' | 'pierde'; util: boolean; d: number }
-function evolucionar(g: Genes, h: Habitos, k: number, fuerza: number): Cambio[] {
-  const imp = impulsos(h, k), cambios: Cambio[] = [], M = B.mutacion
-  for (const gen of Object.keys(g) as (keyof Genes)[]) {
-    if (gen === 'boca' && g.membrana < 0.5) continue // sin membrana flexible, no puede aparecer una boca
-    const x = imp[gen], [a, b] = (B.rangos as any)[gen]
-    if (g[gen] < 0.05) {
-      if (Math.random() < M.base + M.porHabito * Math.min(1, x)) { g[gen] = 0.15; cambios.push({ gen, tipo: 'aparece', util: x > 0.3, d: 1 }) }
-      continue
-    }
-    const antes = g[gen]
-    g[gen] = Math.max(a, Math.min(b, g[gen] + B.ritmoEvolucion * fuerza * (x - 0.3) + (Math.random() - 0.5) * 0.04))
-    const d = g[gen] - antes
-    if (Math.abs(d) >= 0.05) cambios.push({ gen, tipo: d > 0 ? 'crece' : 'pierde', util: d > 0, d: Math.abs(d) })
-  }
-  return cambios.sort((a, b) => (b.tipo === 'aparece' ? 2 : b.d) - (a.tipo === 'aparece' ? 2 : a.d))
+// Datos reales, uno por etapa: se prefiere el que tenga que ver con lo que acaba de pasar.
+const DATOS: Record<string, string> = {
+  seleccion: 'Darwin lo llamó selección natural: no gana la más fuerte, gana la que deja hijas.',
+  deriva: 'A veces un rasgo se hereda por pura suerte, no porque sirva. Se llama deriva genética.',
+  mutacion: 'La mayoría de las mutaciones no sirven para nada, o hacen daño. Solo unas pocas ayudan.',
+  estres: 'Cuando una bacteria está en peligro, muta más rápido. Es una apuesta: casi todas pierden, alguna gana.',
+  mito: 'Las mitocondrias de tus células fueron bacterias tragadas que nunca se digirieron.',
+  roce: 'Las bacterias se pasan genes al tocarse. Así se esparce hoy la resistencia a los antibióticos.',
+  caza: 'Tragarse a otra célula envolviéndola se llama fagocitosis. Tus glóbulos blancos lo hacen todos los días.',
+  oxigeno: 'Hace unos 2.400 millones de años, bacterias verdes llenaron el mar y el aire de oxígeno. Para casi toda la vida de entonces fue veneno.',
+  hielo: 'Poco después de llegar el oxígeno, la Tierra se congeló casi entera durante millones de años.',
+  sol: 'Todavía no había capa de ozono: la luz ultravioleta dañaba a cualquier célula sin protección.',
+  fumarola: 'Muchos científicos creen que la vida empezó junto a fumarolas del fondo del mar, comiendo química de la roca.',
+  especie: 'Cuando un grupo queda aislado mucho tiempo, cambia tanto que ya no puede mezclarse con los otros: nace una especie.',
+  extincion: 'Más del 99% de las especies que han existido ya se extinguieron.',
+  colonia: 'El alga Volvox vive en colonias de miles de células que nadan juntas: un paso entre célula y cuerpo.',
+  mar: 'Los mares de entonces tenían mucho hierro disuelto y probablemente se veían verdosos.',
+  tiempo: 'Durante unos 2.000 millones de años, toda la vida de la Tierra fue de una sola célula.',
+  cloro: 'Los cloroplastos de las plantas también fueron bacterias verdes tragadas hace mucho.',
 }
-const contar = (c: Cambio, tu = false) =>
-  c.tipo === 'aparece' ? `por azar apareció ${DOC[c.gen]}${c.util ? (tu ? ', y te sirvió' : ', y les sirvió') : ''}`
-  : c.tipo === 'crece' ? (c.gen === 'tamano' ? `el cuerpo creció: ${VENTAJA.tamano}` : `${el(DOC[c.gen])} se fue marcando: ${VENTAJA[c.gen]}`)
-  : (c.gen === 'tamano' ? 'el cuerpo se achicó: con poca comida, las chicas gastaban menos' : `${el(DOC[c.gen])} se fue borrando`)
+function dato(p: Partida, temas: string[]) {
+  const libres = Object.keys(DATOS).filter(k => !p.vistos.includes('dato:' + k)), k = temas.find(t => libres.includes(t)) ?? libres[Math.floor(Math.random() * libres.length)]
+  if (!k) return ''
+  p.vistos.push('dato:' + k); return DATOS[k]
+}
 
 // Lo que puede pasarle al mar entre una generación y otra.
 const EVENTOS: { txt: string; ok: (p: Partida) => boolean; hacer: (p: Partida) => void }[] = [
@@ -84,51 +86,74 @@ const EVENTOS: { txt: string; ok: (p: Partida) => boolean; hacer: (p: Partida) =
 const NUEVAS: [string, string, number][] = [['violeta', 'violetas', 0xb48cff], ['dorada', 'doradas', 0xffd04a], ['turquesa', 'turquesas', 0x40e0c0], ['rosada', 'rosadas', 0xff9ad5], ['gris', 'grises', 0xb0b8c0], ['verde agua', 'verde agua', 0x8fffb0]]
 
 export function saltar(p: Partida, v: Vida) {
-  const antes = { ...p.lin[0].genes }, causas: string[] = [], eco: string[] = [], mar: string[] = []
-  const div = v.yoHab.divisiones
+  const antes = { ...p.lin[0].genes }, causas: string[] = [], eco: string[] = [], mar: string[] = [], temas: string[] = []
+  const div = v.yoHab.divisiones, vivasDe = (k: number) => v.cels.filter(c => c.lin === k)
+  const L0 = p.lin[0], mias = vivasDe(0)
   if (div) {
-    causas.push(`Te dividiste ${div === 1 ? 'una vez' : `${div} veces`}: tu cuerpo pasa a tus hijas.`)
-    const porEstres = estres(p.lin[0].genes, v.estres[0], true)
-    causas.push(...porEstres, ...evolucionar(p.lin[0].genes, v.yoHab, 1, Math.min(1.2, 0.4 + 0.2 * div)).slice(0, 2 - Math.min(1, porEstres.length)).map(c => cap(contar(c, true)) + '.'))
+    causas.push(`Te dividiste ${div === 1 ? 'una vez' : `${div} veces`}. Ninguna hija es copia exacta: cada una nació un poco distinta, al azar.`)
+    const muertas = Object.values(v.bajas[0]).reduce((a, b) => a + b, 0), top = mayor(v.bajas[0]), sel0 = seleccion(v.todas[0], mias.map(c => c.g)), gs = top && SALVA[top], ds = gs && mias.length ? media(mias.map(c => c.g))[gs] - media(v.todas[0])[gs] : 0
+    // si el rasgo que salva de esa muerte quedó más marcado en las sobrevivientes, eso es selección (aunque no sea la mayor diferencia)
+    const sel = gs && (gs === 'tamano' ? Math.abs(ds) > 0.02 : ds > 0.01) ? { gen: gs, d: ds } : sel0
+    const rasgo = sel && (sel.gen === 'tamano' && sel.d < 0 ? 'cuerpos más chicos' : MAS[sel.gen])
+    if (!muertas) causas.push('No murió ninguna: todas heredan, y nada se seleccionó.')
+    else if (sel && SALVA[top!] === sel.gen) { causas.push(`Murieron ${muertas}, la mayoría por ${CAUSA[top!]}. Las que quedaron tenían ${rasgo}: por eso sobrevivieron. Eso es la selección natural.`); temas.push('seleccion') }
+    else {
+      const sinDefensa = gs && gs !== 'tamano' && media(v.todas[0])[gs] < 0.02 && !p.vistos.includes('sinDefensa') && p.vistos.push('sinDefensa') ? ' Ninguna tenía con qué defenderse de eso: la selección solo puede elegir entre lo que ya existe.' : ''
+      causas.push(`Murieron ${muertas}, la mayoría por ${CAUSA[top!]}.${sinDefensa}${sel ? ` Por pura suerte, las que quedaron tenían ${rasgo}.` : ''}`)
+      if (sel) temas.push('deriva')
+    }
+    if (top === 'sol') temas.push('sol')
+    const nov = v.novedades.find(n => n.lin === 0)
+    if (nov) {
+      const vive = mias.some(c => c.g[nov.gen] >= 0.05)
+      causas.push(`Una mutación al azar hizo nacer a una hija con ${DOC[nov.gen]}. ${vive ? 'Sobrevivió: ahora parte de tu linaje lo tiene.' : 'Murió sin dejar hijas: así se pierden casi todas las mutaciones.'}`)
+      temas.push(vive ? 'mutacion' : 'mutacion')
+    }
+    if (v.estres[0] >= 2) { causas.push(`${v.estres[0]} de tus hijas nacieron en lugares duros: allí se muta más, pero al azar.`); temas.push('estres') }
+    if (mias.length) { L0.pool = muestra(mias.map(c => ({ ...c.g })), 8); L0.genes = media(L0.pool) }
   } else causas.push('No dejaste hijas: tu linaje sigue igual que antes.')
 
-  // rasgos que pasaron de una especie a otra
+  // rasgos que pasaron de una especie a otra (tragada sin digerir, o al rozarse)
   const nuevo = (x: { lin: number; de: number; gen: keyof Genes; como: string }) => p.lin[x.lin].genes[x.gen] < p.lin[x.de].genes[x.gen] * (x.como === 'tragada' ? 0.6 : 0.35) - 0.02
   const pr = v.prestamos.find(x => x.lin === 0 && div && nuevo(x)) ?? v.prestamos.find(x => x.lin !== 0 && !p.lin[x.lin].extinta && nuevo(x))
   if (pr) {
-    const g = p.lin[pr.lin].genes, de = p.lin[pr.de]
-    g[pr.gen] = Math.max(g[pr.gen], de.genes[pr.gen] * (pr.como === 'tragada' ? 0.6 : 0.35))
-    const quien = pr.lin === 0 ? 'Tu linaje' : `Las ${p.lin[pr.lin].plural}`, se = pr.lin === 0 ? 'se quedó' : 'se quedaron', aquella = pr.de === 0 ? 'una de tus células' : `una ${de.nombre}`
+    const L = p.lin[pr.lin], de = p.lin[pr.de], val = de.genes[pr.gen] * (pr.como === 'tragada' ? 0.6 : 0.35)
+    for (const g of L.pool) g[pr.gen] = Math.max(g[pr.gen], val)
+    L.genes = media(L.pool)
+    const quien = pr.lin === 0 ? 'Tu linaje' : `Las ${L.plural}`, se = pr.lin === 0 ? 'se quedó' : 'se quedaron', aquella = pr.de === 0 ? 'una de tus células' : `una ${de.nombre}`
     const t = pr.como === 'tragada' ? `${quien} ${pr.lin === 0 ? 'se tragó' : 'se tragaron'} a ${aquella} sin digerirla, y ${se} con ${DOC[pr.gen]}.` : `Al rozarse con ${pr.de === 0 ? 'tus células' : 'las ' + de.plural}, ${quien.toLowerCase()} ${se} con ${DOC[pr.gen]}.`
-    ;(pr.lin === 0 ? causas : eco).push(t)
+    ;(pr.lin === 0 ? causas : eco).push(t); temas.push(pr.como === 'tragada' ? (pr.gen === 'clorofila' ? 'cloro' : 'mito') : 'roce')
   }
 
-  const vivasDe = (k: number) => v.cels.filter(c => c.lin === k).length
   const notas: string[] = []
   p.lin.forEach((L, k) => {
     if (L.extinta || !k) return
-    const vivas = vivasDe(k), h = v.hab[k]
-    if (vivas === 0) {
+    const vivas = vivasDe(k)
+    if (!vivas.length) {
       L.extinta = true; L.n = 0; L.muere = p.gen
-      const porque = h.quemada > h.murio && h.quemada > h.hambre ? 'el fuego de las fumarolas' : h.murio > h.hambre ? 'otras aprendieron a tragárselas' : 'el hambre'
-      eco.push(`Las ${L.plural} se extinguieron: ${porque}. No volverán.`)
+      eco.push(`Las ${L.plural} se extinguieron por ${CAUSA[mayor(v.bajas[k]) ?? 'hambre']}. No volverán.`); temas.push('extincion')
       return
     }
-    L.n = Math.max(2, Math.min(20, vivas))
-    const e = estres(L.genes, v.estres[k], false)[0]; if (e) notas.push(`Las ${L.plural} que nacieron ${e}.`)
-    const c = evolucionar(L.genes, h, Math.max(3, (L.n + vivas) / 2), 1)[0]
-    if (c && (c.tipo === 'aparece' || c.d > 0.12)) notas.push(`Las ${L.plural}: ${contar(c)}.`)
+    const antesL = L.genes
+    L.pool = muestra(vivas.map(c => ({ ...c.g })), 20); L.genes = media(L.pool); L.n = Math.max(2, Math.min(20, vivas.length))
+    const nueva = claves(L.genes).find(g => antesL[g] < 0.05 && L.pool.filter(x => x[g] >= 0.05).length >= L.pool.length * 0.3)
+    if (nueva) notas.push(`Las ${L.plural}: a algunas les apareció por azar ${DOC[nueva]}, y se esparció.`)
+    else { const s = seleccion([antesL], L.pool); if (s && Math.abs(s.d) > 0.08) notas.push(`Entre las ${L.plural} sobrevivieron más las de ${s.gen === 'tamano' && s.d < 0 ? 'cuerpos más chicos' : MAS[s.gen]}.`) }
   })
   eco.push(...notas.sort(() => Math.random() - 0.5).slice(0, 2))
-  p.lin[0].n = Math.max(2, Math.min(8, vivasDe(0)))
+  L0.n = Math.max(2, Math.min(8, mias.length))
 
-  // el caos llega: desde la generación 2, a alguna especie le aparece por azar la membrana para tragar
+  // el caos llega: desde la generación 2, a algunas de una especie les aparece por azar la membrana para tragar
+  const caza = (L: Linaje) => L.pool.some(g => g.membrana >= 0.5)
   const candidatas = p.lin.map((_, k) => k).filter(k => !p.lin[k].extinta && (k || div))
-  if (p.gen >= 2 && !p.caos && !p.lin.some(L => !L.extinta && L.genes.membrana >= 0.5) && Math.random() < (p.gen >= 3 ? 1 : 0.6) && candidatas.length) {
+  if (p.gen >= 2 && !p.caos && !p.lin.some(L => !L.extinta && caza(L)) && Math.random() < (p.gen >= 3 ? 1 : 0.6) && candidatas.length) {
     const k = candidatas[Math.floor(Math.random() * candidatas.length)], L = p.lin[k]
-    p.caos = true; L.genes.membrana = 0.55; L.genes.tamano = Math.min(2.5, L.genes.tamano + 0.3)
-    const t = `por azar nació una célula capaz de tragarse a otra. Se acabó la calma.`
+    p.caos = true
+    for (const g of L.pool.slice(0, Math.ceil(L.pool.length / 3))) { g.membrana = 0.55; g.tamano = Math.min(2.5, g.tamano + 0.3) }
+    L.genes = media(L.pool)
+    const t = `por azar nacieron células capaces de tragarse a otras. Se acabó la calma.`
     if (k) eco.push(`Entre las ${L.plural}, ${t}`); else causas.push(`Entre tus hijas, ${t}`)
+    temas.unshift('caza')
   }
 
   // una especie numerosa puede partirse en dos
@@ -137,24 +162,41 @@ export function saltar(p: Partida, v: Vida) {
     const L = p.lin[k]
     if (p.gen < 2 || L.extinta || L.n < B.especiacion.minimo || Math.random() > B.especiacion.prob) continue
     const libre = NUEVAS.find(n => !p.lin.some(o => o.nombre === n[0])); if (!libre) break
-    const g = { ...L.genes }, claves = Object.keys(g) as (keyof Genes)[], gen = claves[Math.floor(Math.random() * claves.length)]
-    g[gen] = Math.min((B.rangos as any)[gen][1], g[gen] + 0.3)
+    const gen = claves(L.genes)[Math.floor(Math.random() * 13)], R = (B.rangos as any)[gen][1]
+    const pool = L.pool.slice(0, Math.ceil(L.pool.length / 2)).map(g => ({ ...g, [gen]: Math.min(R, g[gen] + 0.3) }))
     const casa = azar(-30, 32), mitad = Math.floor(L.n / 2); L.n -= mitad
-    const nueva: Linaje = { nombre: libre[0], plural: libre[1], color: libre[2], genes: g, n: mitad, extinta: false, casa, nace: p.gen + 1, padre: k, muere: 0 }
-    p.lin.push(nueva)
-    eco.push(`Un grupo de ${L.plural} quedó aislado ${casa < -20 ? 'en la orilla' : casa < -4 ? 'en el agua media' : casa < 24 ? 'en lo oscuro' : 'en el fondo'} y cambió tanto que ya es otra especie: las ${libre[1]}.`)
+    p.lin.push({ nombre: libre[0], plural: libre[1], color: libre[2], genes: media(pool), pool, n: mitad, extinta: false, casa, nace: p.gen + 1, padre: k, muere: 0 })
+    eco.push(`Un grupo de ${L.plural} quedó aislado ${casa < -20 ? 'en la orilla' : casa < -4 ? 'en el agua media' : casa < 24 ? 'en lo oscuro' : 'en el fondo'} y cambió tanto que ya es otra especie: las ${libre[1]}.`); temas.push('especie')
     break
   }
 
+  // el oxígeno: lo sueltan las células verdes, y cuando se junta mucho, cambia el mundo
+  const vivasLin = p.lin.filter(L => !L.extinta)
+  const antesO = p.oxigeno
+  p.oxigeno += vivasLin.reduce((s, L) => s + L.genes.clorofila * 0.5 * Math.min(1, L.n / 8), 0)
+  let granCambio = false
+  if (!p.oxidado && p.oxigeno >= B.oxigeno.umbral) {
+    p.oxidado = granCambio = true; p.amb.frioZ = Math.max(8, p.amb.frioZ - 10)
+    mar.push('Las células verdes llenaron el mar de oxígeno. Para casi todas es veneno: solo el barro del fondo quedó libre de él. Y el planeta se enfría: el hielo sube.')
+    const otras = vivasLin.filter(L => L !== L0), L = otras.sort((a, b) => b.genes.respira - a.genes.respira)[0]
+    if (L) { for (const g of L.pool.slice(0, Math.ceil(L.pool.length / 3))) g.respira = Math.max(g.respira, 0.4); L.genes = media(L.pool); mar.push(`Entre las ${L.plural}, unas pocas ya sabían usarlo.`) }
+    temas.unshift('oxigeno')
+  } else if (!p.oxidado && antesO < 0.25 && p.oxigeno >= 0.25) mar.push('Las células verdes sueltan un gas nuevo al comer luz: oxígeno. De a poco, se acumula.')
+
   // el mar también cambia
   const posibles = EVENTOS.filter(e => e.ok(p))
-  if (posibles.length && Math.random() < 0.85) { const e = posibles[Math.floor(Math.random() * posibles.length)]; e.hacer(p); mar.push(e.txt) }
+  if (!granCambio && posibles.length && Math.random() < 0.85) { const e = posibles[Math.floor(Math.random() * posibles.length)]; e.hacer(p); mar.push(e.txt) }
+
+  // pasa el tiempo
+  const paso = 10 * Math.round(azar(20, 30)); p.hace -= paso
 
   // ¿nació un cuerpo de muchas células?
-  const g0 = p.lin[0].genes, multicelular = g0.adhesion >= 0.9 && vivasDe(0) >= 8 && div > 0
+  const multicelular = L0.genes.adhesion >= 0.9 && mias.length >= 8 && div > 0
+  if (multicelular) temas.unshift('colonia')
+  const d = dato(p, temas)
   p.historia.push({ gen: p.gen, texto: [...causas, ...eco, ...mar], fin: v.fin })
   p.gen++
-  return { antes, causas, eco, mar, multicelular }
+  return { antes, causas, eco, mar, multicelular, paso, dato: d }
 }
 
 // En qué se está convirtiendo tu linaje.
@@ -163,7 +205,7 @@ export function especie(p: Partida) {
     [g.clorofila, 'célula verde que vive de la luz'], [g.membrana + g.boca, 'cazadora que traga a otras células'],
     [g.flagelo - 0.1, 'nadadora veloz'], [g.adhesion * 1.5, 'colonia de células pegadas'],
     [g.quimio, 'rastreadora química'], [g.ocelo, 'célula que siente la luz'], [g.tamano - 0.6, 'célula grande'],
-    [g.termo, 'amante del calor'], [g.abrigo, 'habitante del frío'], [g.coraza, 'célula acorazada'], [g.pigmento, 'célula oscura que resiste el sol'],
+    [g.termo, 'amante del calor'], [g.abrigo, 'habitante del frío'], [g.coraza, 'célula acorazada'], [g.pigmento, 'célula oscura que resiste el sol'], [g.respira, 'célula que respira oxígeno'],
   ]
   r.sort((a, b) => b[0] - a[0])
   return r[0][0] < 0.25 ? 'Sigue siendo una célula simple, como al principio' : cap(r[0][1]) + (r[1][0] > 0.25 ? ' y ' + r[1][1] : '')

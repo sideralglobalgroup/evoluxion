@@ -1,6 +1,6 @@
 import B from './datos/balance.json'
 import { nuevaPartida, nuevaVida, actualizar, stats, zona, ZONA, enFrio, fondoY, type Partida, type Vida, type Genes } from './sim/mundo'
-import { saltar, especie } from './sim/evolucion'
+import { saltar, especie, media, miles } from './sim/evolucion'
 import { Vista } from './vista/vista3d'
 import { encender, ambiente, sonar } from './vista/sonido'
 
@@ -37,15 +37,15 @@ function empezarVida() { v = nuevaVida(p); vista.escenario(p); modo = 'jugar'; $
 function nuevaEspecie() { p = nuevaPartida(); empezarVida() }
 
 function hud() {
-  const g = p.lin[0].genes, st = stats(g)
+  const st = stats(v.yo.g)
   const barra = (id: string, x: number) => ($(id) as HTMLElement).style.width = Math.max(0, Math.min(100, x)) + '%'
   barra('bEnergia', v.yo.e / st.emax * 100); barra('bVida', 100 - v.edad / B.vida.segundos * 100)
-  $('gen').textContent = `Generación ${p.gen} de ${B.generaciones}`
+  $('gen').textContent = `Etapa ${p.gen} de ${B.generaciones} · hace ${miles(p.hace)} millones de años`
   const mias = v.cels.filter(c => c.lin === 0).length
   $('linaje').textContent = `Tu linaje: ${mias} ${mias === 1 ? 'célula' : 'células'}${v.yoHab.divisiones ? '' : ' · divídete (E) para heredar'}`
-  const caz = p.lin.filter(L => !L.extinta && stats(L.genes).engulle)
+  const caz = p.lin.filter((L, k) => !L.extinta && v.cels.some(c => c.lin === k && stats(c.g).engulle))
   $('rol').textContent = caz.length ? `Ya hay cazadoras: ${caz.map(L => L.plural).join(', ')}` : 'Todo es calma: nadie se come a nadie'
-  $('zona').textContent = (v.yo.z < B.mundo.zonas.orilla ? '¡EN LA ARENA!' : ZONA[zona(v.yo.z)]) + (enFrio(v.yo.z) ? ' · AGUA HELADA' : '') + (p.acidos.some(a => Math.hypot(a.x - v.yo.x, a.z - v.yo.z) < a.r) ? ' · ÁCIDO' : '')
+  $('zona').textContent = (v.yo.z < B.mundo.zonas.orilla ? '¡EN LA ARENA!' : ZONA[zona(v.yo.z)]) + (enFrio(v.yo.z) ? ' · AGUA HELADA' : '') + (p.acidos.some(a => Math.hypot(a.x - v.yo.x, a.z - v.yo.z) < a.r) ? ' · ÁCIDO' : '') + (p.oxidado && v.yo.z < B.mundo.zonas.barro && v.yo.g.respira < 0.5 ? ' · OXÍGENO' : '')
   $('msg').textContent = v.yo.gesta > 0 ? `Dividiéndote… ${Math.round((1 - v.yo.gesta / B.vida.gestacion) * 100)}%` : v.msgT > 0 ? v.msg : ''
   const n = $('narra'); n.textContent = v.narraT > 0 ? v.narra : ''; n.style.opacity = v.narraT > 0 ? String(Math.min(1, v.narraT)) : '0'
 }
@@ -65,14 +65,17 @@ function arbol() {
 
 function mostrarSalto() {
   const fin = v.fin, r = saltar(p, v)
-  gAntes = r.antes; gDespues = { ...p.lin[0].genes }; morph = 0
+  gAntes = { ...v.yo.g }; gDespues = media(p.lin[0].pool); morph = 0
   const ultimo = r.multicelular || p.gen > B.generaciones
   modo = ultimo ? 'fin' : 'salto'
   const li = (a: string[]) => a.map(x => `<p>${esc(x)}</p>`).join('')
+  const total = 3900 - p.hace
   $('panel').innerHTML = `<h2>${esc(fin)}</h2>
-    ${li(r.causas)}${r.eco.length ? `<h3>El resto del mar</h3>${li(r.eco)}` : ''}${r.mar.length ? `<h3>El mar cambia</h3>${li(r.mar)}` : ''}
+    <p class="tiempo">Pasan ${r.paso} millones de años. Lo que viste se repitió en miles de generaciones. Ahora: hace ${miles(p.hace)} millones de años.</p>
+    ${li(r.causas)}${r.eco.length ? `<h3>El resto del mar</h3>${li(r.eco)}` : ''}${r.mar.length ? `<h3>El mar cambia</h3>${li(r.mar)}` : ''}${r.dato ? `<p class="dato">Dato real: ${esc(r.dato)}</p>` : ''}
     ${ultimo ? `<h2>${r.multicelular ? 'Nace el primer cuerpo' : 'Fin de esta historia'}</h2>
       <p>${r.multicelular ? 'Tus células ya no se separan nunca. Se reparten el trabajo y viven como una sola. Es el primer ser de muchas células: aquí termina la etapa de la célula.' : 'Tu linaje sigue siendo de células sueltas. El mar seguirá sin ti… o contigo, si lo intentas de nuevo.'}</p>
+      <p>${r.multicelular ? `Tu linaje tardó ${miles(total)} millones de años en llegar aquí. A la vida real, pasar de una célula a un cuerpo le tomó unos 2.000 millones.` : `Pasaron ${miles(total)} millones de años. A la vida real le tomó unos 2.000 millones juntar células en un cuerpo.`}</p>
       <p class="esp">${esc(especie(p))}</p><h3>El árbol de la vida</h3>${arbol()}
       <button id="otra">Empezar otra vez desde la célula</button>` : `<button id="seguir">Seguir con una descendiente</button>`}`
   $('panel').hidden = false
@@ -81,7 +84,7 @@ function mostrarSalto() {
 }
 
 function iniciar(d: any) {
-  if (d?.p?.amb && d.p.lin?.[0]?.plural) { p = d.p; empezarVida() } else nuevaEspecie()
+  if (d?.p?.amb && d.p.lin?.[0]?.pool && d.p.hace) { p = d.p; empezarVida() } else nuevaEspecie()
   hot?.snapshot(() => ({ p }))
   let t0 = performance.now(), cuadro = 0
   const loop = (t: number) => {
@@ -99,10 +102,8 @@ function iniciar(d: any) {
     } else {
       // la célula se transforma frente a ti
       morph = Math.min(1, morph + dt / 2.5); v.reloj += dt
-      const real = p.lin[0].genes
-      p.lin[0].genes = Object.fromEntries(Object.keys(gDespues).map(k => [k, (gAntes as any)[k] + ((gDespues as any)[k] - (gAntes as any)[k]) * morph])) as Genes
+      v.yo.g = Object.fromEntries(Object.keys(gDespues).map(k => [k, (gAntes as any)[k] + ((gDespues as any)[k] - (gAntes as any)[k]) * morph])) as Genes
       vista.dibujar(p, v, true)
-      p.lin[0].genes = real
     }
     requestAnimationFrame(loop)
   }
