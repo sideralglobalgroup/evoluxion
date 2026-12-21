@@ -196,7 +196,7 @@ export function nuevaVida(p: Partida) {
     cuerpos: 1, muertes: [] as string[], estres: p.lin.map(() => 0), bajas: p.lin.map(() => ({} as Record<string, number>)),
     todas: p.lin.map((_, k) => cels.filter(c => c.lin === k).map(c => c.g)), novedades: [] as { lin: number; gen: keyof Genes; id: number }[], prestamos: [] as Prestamo[], narra: '', narraT: 0,
     yoHab: hab0(), hab: p.lin.map(hab0),
-    msgR: -99, chupaT: 0, meta: null as Meta | null, premio: false,
+    msgR: -99, chupaT: 0, llegaT: 0, meta: null as Meta | null, premio: false,
     blanco: null as Genes | null, dona: null as { g: Genes; lin: number } | null, regalos: [] as { lin: number; gen: keyof Genes; de: number }[], pulso: 0, dia: 1, virusT: amb.virus ? azar(15, 35) : -1,
     ruido: [] as string[], // sonidos que ocurrieron este cuadro (el audio los lee)
   }
@@ -288,7 +288,7 @@ function fusiones(p: Partida, v: Vida, dt: number) {
       // a una hermana solo la absorbes si tú quieres (Espacio o clic), y si eres más grande
       const hermana = g === y && c.lin === 0 && v.chupaT > 0 && !p.cuerpo && !y.pegadas && !c.pegadas && rad(y) >= rad(c) * 1.06
       if (!hermana && !puedeFundir(p, g, c)) continue
-      const toque = rad(g) + rad(c) - dist(g, c); if (toque <= 0) continue
+      const toque = radChoque(g) + radChoque(c) - dist(g, c); if (toque <= 0) continue // tocarse de verdad: con lo que el cuerpo ocupa, no con el círculo que lo encierra
       tocadas.add(c)
       const afuera = esCuerpo(c) && nDe(c) >= 8, e0 = Math.max(1, c.e), q = Math.min(c.e, dt * (20 + 80 * toque) * (c === y ? 0.5 : 1) * (afuera ? 0.35 : 1))
       c.e -= q; g.e = Math.min(st(g).emax, g.e + q * 0.9); if (g === y) v.yoHab.absorbido += q * 0.9 // cuenta para el reto de juntar energía
@@ -430,7 +430,7 @@ function decidir(p: Partida, v: Vida, c: Cel, vivas: Cel[], dt: number) {
     if (d < 2) cerca++
     if (o.lin === c.lin || d >= vis || (zona(o.z) === 'barro' && d > 2)) continue
     if ((puedeEngullir(p, o, c, vivas) || puedeFundir(p, o, c)) && d < da) { da = d; amenaza = o }
-    else if ((c.e < s.emax * 0.6 || amb.plaga === c.lin) && (puedeEngullir(p, c, o, vivas) || puedeFundir(p, c, o)) && d < dp) { dp = d; presa = o }
+    else if ((c.e < s.emax * (esCuerpo(c) ? 0.35 : 0.6) || amb.plaga === c.lin) && (puedeEngullir(p, c, o, vivas) || puedeFundir(p, c, o)) && d < dp) { dp = d; presa = o }
   }
   let vel = s.vel * 0.7 * lentoDe(c)
   const peligro = v.fum.find(f => (f.estado === 'aviso' || f.estado === 'erupcion') && dist(f, c) < M.erupcion.radio + 2 && g.termo < 0.8)
@@ -579,7 +579,7 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
       const P = planoDe(c).length
       if (c.yo && nDe(c) === 1 && (c.crecT ?? 0) <= 0) aviso(v, 'Naciste de un huevo: eres una célula que se está armando como su madre, con la yema que te dejó')
       if (nDe(c) >= P) c.yema = false
-      else if ((c.crecT ?? 0) <= 0) { c.n = nDe(c) + 1; c.crecT = 10 / P; if (nDe(c) >= P) { c.yema = false; c.e = st(c).emax * 0.6; c.crecT = 4 } }
+      else if ((c.crecT ?? 0) <= 0) { c.n = nDe(c) + 1; c.crecT = 10 / P; if (nDe(c) >= P) { c.yema = false; c.e = st(c).emax * 0.9; c.crecT = 4 } }
     }
     else if (esCuerpo(c) && celulas(c) < maxCel(c) && c.e >= s.emax * 0.7 && c.gesta <= 0 && c.crecT <= 0) { c.e -= s.emax * 0.35; c.crecT = nDe(c) < planoDe(c).length ? 1.5 : 4; c.n = nDe(c) < planoDe(c).length ? nDe(c) + 1 : celulas(c) * 2; if (c.yo) { const N = celulas(c); if (N >= 1000 && N < 2000) aviso(v, 'Tu cuerpo ya tiene más de mil células'); if (N >= 1e6 && N < 2e6) aviso(v, '¡Tu cuerpo ya tiene más de un millón de células!'); v.ruido.push('dividir'); v.pulso = 0.15 } }
     if (c.gesta > 0) { c.e -= 0.6 * dt; c.gesta -= dt * ritmoGesta(p, v, c); if (c.gesta <= 0) { c.gesta = 0; partir(p, v, c) } }
@@ -641,6 +641,13 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
   }
   const y = v.yo
   avanzarMeta(p, v)
+  // el mar es enorme: si una especie queda con muy pocas aquí, de vez en cuando llega una desde otra parte (si ya no queda ninguna, se extinguió en este mar)
+  v.llegaT = (v.llegaT ?? 0) - dt
+  if (v.llegaT <= 0) { v.llegaT = 4; const cnt: number[] = p.lin.map(() => 0); for (const c of v.cels) if (c.vivo) cnt[c.lin]++
+    p.lin.forEach((L, k) => { if (k === 0 || L.extinta || cnt[k] === 0 || cnt[k] >= 5) return
+      const g = { ...L.pool[Math.floor(Math.random() * L.pool.length)] }, x = Math.random() < 0.5 ? -T + 1 : T - 1, h = cel(k, x, azar(-18, 6), 1, g)
+      if (esCuerpo(h)) { const r = recetaLinaje(p, k); if (r) ponReceta(h, r); h.n = 1; h.yema = true }
+      h.e = st(h).emax * 0.7; v.cels.push(h) }) }
   const lista = p.gen > 1 || v.reloj > 100
   if (lista && !fusionLista && p.gen === 1) { aviso(v, '¡Algo nuevo! Las burbujas empiezan a fundirse'); narrar(p, v, 'fusion'); v.ruido.push('logro') }
   fusionLista = lista; fusiones(p, v, dt)
