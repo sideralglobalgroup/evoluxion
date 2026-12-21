@@ -191,12 +191,19 @@ export function puedeEngullir(p: Partida, a: Cel, b: Cel, cels?: Cel[]) {
 export function puedeFundir(p: Partida, a: Cel, b: Cel) {
   return !p.caos && !p.cuerpo && a.lin !== b.lin && (a.yo || b.yo) && !a.pegadas && !b.pegadas && rad(a) >= rad(b) * 1.06
 }
-function fusiones(p: Partida, v: Vida) {
+function fusiones(p: Partida, v: Vida, dt: number) {
+  // de a poco: mientras se tocan, la grande le va chupando a la chica; la chica se encoge y puede escapar
   const y = v.yo
   for (const o of v.cels) {
-    if (!o.vivo || o === y || dist(o, y) > rad(o) + rad(y)) continue
-    if (puedeFundir(p, y, o)) { o.vivo = false; y.e = Math.min(st(y).emax, y.e + o.e * 0.8 + 5); v.pulso = 0.35; v.yoHab.engullido++; v.hab[o.lin].murio++; v.ruido.push('tragar'); narrar(p, v, 'fusion') }
-    else if (puedeFundir(p, o, y)) { y.vivo = false; o.e = Math.min(st(o).emax, o.e + y.e * 0.8); ponCausa(y, `Una burbuja ${p.lin[o.lin].nombre} más grande te absorbió`, 'tragada'); v.ruido.push('tragar'); return }
+    if (!o.vivo || o === y) continue
+    const toque = rad(o) + rad(y) - dist(o, y); if (toque <= 0) continue
+    const [g, c] = puedeFundir(p, y, o) ? [y, o] : puedeFundir(p, o, y) ? [o, y] : [null, null]; if (!g || !c) continue
+    const q = Math.min(c.e, dt * (20 + 80 * toque)); c.e -= q; g.e = Math.min(st(g).emax, g.e + q * 0.9)
+    if (g === y) { v.pulso = 0.12; if (Math.random() < dt * 6) v.ruido.push('comer') }
+    if (c.e > 2) continue
+    c.vivo = false
+    if (g === y) { v.yoHab.engullido++; v.hab[c.lin].murio++; v.ruido.push('tragar'); narrar(p, v, 'fusion') }
+    else { ponCausa(y, `Una burbuja ${p.lin[g.lin].nombre} más grande te absorbió`, 'tragada'); v.ruido.push('tragar'); return }
   }
 }
 function engullir(p: Partida, v: Vida, a: Cel, b: Cel) {
@@ -482,7 +489,7 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
     else { v.fin = v.cuerpos > 1 ? `${causa}. Era la última de tu linaje.` : causa; return }
   }
   const y = v.yo
-  avanzarMeta(p, v); fusiones(p, v)
+  avanzarMeta(p, v); fusiones(p, v, dt)
   // lo que el narrador cuenta la primera vez que pasa
   if (enTierra(y.z)) { aviso(v, '¡En la arena! Vuelve al agua (hacia el sur)'); narrar(p, v, 'tierra') }
   else if (y.z < Z.superficie - 6) narrar(p, v, 'orilla')

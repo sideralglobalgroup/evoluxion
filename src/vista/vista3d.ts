@@ -23,11 +23,11 @@ export class Vista {
   geo = {
     esfera: new THREE.SphereGeometry(1, 20, 14), nucleo: new THREE.SphereGeometry(0.35, 10, 8), ojo: new THREE.SphereGeometry(0.18, 8, 6),
     flag: new THREE.ConeGeometry(0.12, 1, 5).rotateX(-Math.PI / 2).translate(0, 0, -0.5), boca: new THREE.CircleGeometry(0.35, 12), nut: new THREE.SphereGeometry(0.1, 6, 4), capa: new THREE.SphereGeometry(1.12, 16, 10), escarcha: new THREE.IcosahedronGeometry(1.2, 0),
-    antena: new THREE.ConeGeometry(0.05, 0.8, 4).rotateX(Math.PI / 2).translate(0, 0, 0.4), mito: new THREE.SphereGeometry(0.11, 6, 4).scale(1.7, 1, 1),
+    antena: new THREE.SphereGeometry(0.09, 6, 4), mito: new THREE.SphereGeometry(0.11, 6, 4).scale(1.7, 1, 1),
   }
   m = {
     nucleo: lam(0x3a2a40), flag: lam(0xe8d8c0), ojo: new THREE.MeshBasicMaterial({ color: 0xff2020 }),
-    boca: new THREE.MeshBasicMaterial({ color: 0x1a0a10, side: THREE.DoubleSide }), resto: lam(0x8a7a70), antena: lam(0xf0e0b0), mito: lam(0xff7a30),
+    boca: new THREE.MeshBasicMaterial({ color: 0x1a0a10, side: THREE.DoubleSide }), resto: lam(0x8a7a70), antena: new THREE.MeshBasicMaterial({ color: 0x70ffd0 }), mito: lam(0xff7a30),
   }
   nutLejos = new THREE.InstancedMesh(this.geo.nut, new THREE.MeshBasicMaterial({ color: 0xfff0a0 }), 700)
   nutSentidos = new THREE.InstancedMesh(this.geo.nut, new THREE.MeshBasicMaterial({ color: 0xffe060, fog: false }), 700)
@@ -116,7 +116,7 @@ export class Vista {
   celda(c: Cel) {
     const g = new THREE.Group(), add = (n: string, geo: THREE.BufferGeometry, m: THREE.Material) => { const o = new THREE.Mesh(geo, m); o.name = n; g.add(o); return o }
     add('cuerpo', this.geo.esfera, lam(0xffffff, { transparent: true, opacity: 0.82 })) // piel propia: cada célula tiene su color
-    for (const sx of [-1, 1]) { const a = add('antena', this.geo.antena, this.m.antena); a.position.set(0.3 * sx, 0.35, 0.8); a.rotation.y = 0.35 * sx }
+    for (const [ax, ay] of [[-0.35, 0.3], [0.35, 0.3], [0, 0.55], [-0.2, -0.05], [0.2, -0.05]]) add('antena', this.geo.antena, this.m.antena).position.set(ax, ay, 0.85) // sensores químicos: puntitos en la piel del frente, no colas
     for (const [x, y, z] of [[0.35, -0.1, 0.2], [-0.3, 0.05, 0.35], [0.05, -0.2, -0.45]]) { const m = add('mito', this.geo.mito, this.m.mito); m.position.set(x, y, z); m.rotation.y = x * 4 }
     add('nucleo', this.geo.nucleo, this.m.nucleo).position.set(0, 0.1, -0.1)
     add('flag', this.geo.flag, this.m.flag).position.set(0, 0, -0.9)
@@ -153,7 +153,7 @@ export class Vista {
       o.position.set(c.x, fondoY(c.z) + 0.2 + Math.sin(t * 1.5 + c.id) * 0.05, c.z); o.rotation.y = c.dir; o.scale.setScalar(r * (c.yo ? 1 + v.pulso : 1)); if (c.gesta > 0) { const k = 1 - c.gesta / B.vida.gestacion; o.scale.set(r * (1 + 0.6 * k), r * (1 - 0.15 * k), r * (1 - 0.1 * k)) }
       const piel = q('cuerpo') as THREE.Mesh; (piel.material as THREE.MeshLambertMaterial).color.setHex(p.lin[c.lin].color).lerp(VERDE, Math.min(1, g.clorofila * 1.6)).lerp(OSCURO, Math.min(0.75, g.pigmento * 1.2))
       if (c.virus && c.virus > 0) (piel.material as THREE.MeshLambertMaterial).color.lerp(VIRUS, 0.5 + 0.3 * Math.sin(t * 8))
-      todos('antena', a => { a.visible = g.quimio >= 0.1; a.scale.set(1.5, 1.5, 0.9 + 1.2 * g.quimio) }); todos('mito', m => { m.visible = g.respira >= 0.1; m.scale.setScalar(1 + g.respira) })
+      todos('antena', a => { a.visible = g.quimio >= 0.1; a.scale.setScalar(0.7 + g.quimio) }); todos('mito', m => { m.visible = g.respira >= 0.1; m.scale.setScalar(1 + g.respira) })
       const mb = Math.min(1, g.membrana); q('cuerpo').scale.set(1 + 0.14 * mb * Math.sin(t * 5 + c.id), 1, 1 + 0.14 * mb * Math.cos(t * 4 + c.id))
       const f = q('flag'); f.visible = g.flagelo >= 0.05; f.scale.set(1, 1, 0.6 + 1.6 * g.flagelo); f.rotation.y = Math.sin(t * 12 + c.id) * 0.4
       const e = q('ojo'); e.visible = g.ocelo >= 0.1; e.scale.setScalar(0.9 + g.ocelo)
