@@ -238,7 +238,7 @@ export function saltar(p: Partida, v: Vida) {
     else if (Math.abs(b - a) > 0.06) cuerpo.push(k === 'tamano' ? (b > a ? 'Eres más grande.' : 'Eres más chica.') : `${b > a ? 'Más' : 'Menos'}: ${CUERPO[k]}.`)
   }
   // pasa el tiempo
-  const paso = 10 * Math.round(p.cuerpo ? azar(25, 35) : azar(30, 40)); p.hace -= paso
+  const paso = Math.round(v.edad) // el reloj ya corrió en vivo (1 segundo ≈ 1 millón de años)
 
   // ¿nació un cuerpo de muchas células?
   // las hijas pegadas dejan de separarse; si no pasó antes, al final de la era de las células pasa igual (en alguna descendiente)
@@ -258,7 +258,7 @@ export function saltar(p: Partida, v: Vida) {
   const d = forma ? FORMAS[p.cuerpo!].dato : dato(p, temas)
   p.historia.push({ gen: p.gen, texto: [...causas, ...eco, ...mar], fin: v.fin })
   p.gen++
-  return { antes, causas, eco, mar, multicelular, forma, extinto, paso, dato: d, cuerpo: cuerpo.length ? cuerpo : ['Naciste igual a tu madre: esta vez no cambió nada.'] }
+  return { antes, causas, eco, mar, multicelular, forma, extinto, paso, dato: d, cuerpo: cuerpo.length ? cuerpo : ['Tus descendientes siguen iguales: esta vez no cambió nada.'] }
 }
 
 // En qué se está convirtiendo tu linaje.

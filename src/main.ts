@@ -66,7 +66,7 @@ function intro() {
 function empezarVida() {
   v = nuevaVida(p); yoAntes = null; vista.escenario(p); modo = 'jugar'; $('panel').hidden = true
   guardar()
-  const t = $('titulo'); t.innerHTML = `Capítulo ${p.gen}: ${esc(p.capitulo)}<small>${esc(p.reto)} · Hace ${miles(p.hace)} millones de años</small>`; t.style.opacity = '1'; setTimeout(() => t.style.opacity = '0', 4000)
+  const t = $('titulo'); t.innerHTML = `${esc(p.capitulo)}<small>${esc(p.reto)} · Hace ${miles(Math.round(p.hace))} millones de años</small>`; t.style.opacity = '1'; setTimeout(() => t.style.opacity = '0', 4000)
 }
 // La partida se guarda al empezar cada capítulo: si cierras, sigues donde quedaste.
 const CLAVE = 'evolucion-partida-v4' // subir el número cuando cambian las reglas del inicio: así no se carga una partida vieja
@@ -78,7 +78,7 @@ function hud() {
   const sy = st(v.yo)
   const barra = (id: string, x: number) => ($(id) as HTMLElement).style.width = Math.max(0, Math.min(100, x)) + '%'
   barra('bEnergia', v.yo.e / sy.emax * 100); barra('bVida', 100 - v.edad / B.vida.segundos * 100)
-  $('gen').textContent = `Capítulo ${p.gen} de ${B.generaciones + B.etapasCuerpo} · hace ${miles(p.hace)} millones de años`
+  $('gen').textContent = `Hace ${miles(Math.round(p.hace))} millones de años` // el reloj corre siempre: 1 segundo ≈ 1 millón de años
   const mias = v.cels.filter(c => c.lin === 0).length
   $('linaje').textContent = `Tu linaje: ${mias} ${p.cuerpo ? (mias === 1 ? 'cuerpo' : 'cuerpos') : mias === 1 ? 'célula' : 'células'}${v.yo.pegadas ? ` · ${v.yo.pegadas + 1} pegadas a ti` : ''}`
   const m = v.meta
@@ -103,6 +103,17 @@ function arbol() {
   return `<svg viewBox="0 0 ${W} ${H}" width="100%">${lineas}<text x="20" y="${H - 2}" font-size="10" fill="#678">generación 1</text><text x="${x(G) - 40}" y="${H - 2}" font-size="10" fill="#678">ahora</text></svg>`
 }
 
+// Entre tramos no hay panel: la pantalla se nubla, pasan las generaciones, y vuelves al mismo mar ya cambiado.
+function pasoTiempo(r: ReturnType<typeof saltar>, F: (typeof FORMAS)[keyof typeof FORMAS] | null) {
+  const d = $('intro'), lineas = [
+    r.multicelular && F ? `<p class="grande">Nace el primer cuerpo: ${esc(F.nombre)}</p><p>${esc(F.desc)}</p>` : `<p class="grande">Pasan las generaciones…</p>`,
+    ...r.cuerpo.slice(0, 2).map(x => `<p>${esc(x)}</p>`), ...r.mar.slice(0, 1).map(x => `<p class="chico">${esc(x)}</p>`),
+    r.dato ? `<p class="chico">Dato real: ${esc(r.dato)}</p>` : '']
+  d.className = 'paso'; d.innerHTML = lineas.join('') + '<small>clic o una tecla para seguir</small>'; d.hidden = false
+  let listo = false
+  const seguir = () => { if (listo) return; listo = true; d.hidden = true; d.className = ''; removeEventListener('keydown', seguir); d.onclick = null; empezarVida() }
+  setTimeout(() => { addEventListener('keydown', seguir); d.onclick = seguir }, 1500); setTimeout(seguir, 12000)
+}
 function mostrarSalto() {
   const fin = v.fin, r = saltar(p, v)
   fijarForma(p)
@@ -120,6 +131,7 @@ function mostrarSalto() {
       <p>${r.extinto ? 'No quedó ninguna de tus células. Les pasa a casi todas las especies: el mar sigue sin ti.' : `Pasaron ${miles(total)} millones de años desde la primera célula. Tu linaje llegó a ser esto:`}</p>
       <p class="esp">${esc(especie(p))}</p><h3>El árbol de la vida</h3>${arbol()}
       <button id="otra">Empezar otra vez desde la célula</button>` : `<button id="seguir">${r.multicelular ? 'Seguir como cuerpo' : 'Seguir con una descendiente'}</button>`}`
+  if (!ultimo) { pasoTiempo(r, F); return } // sin panel: una frase grande y el mar sigue
   $('panel').hidden = false
   const b = document.getElementById('seguir'); if (b) b.onclick = empezarVida
   const o = document.getElementById('otra'); if (o) o.onclick = nuevaEspecie
@@ -131,7 +143,7 @@ function iniciar(d: any) {
   if (guardada?.amb && guardada.lin?.[0]?.pool && guardada.hace && guardada.reto) {
     p = guardada; empezarVida()
     if (!d?.p && p.gen > 1) { // al abrir: ¿seguir donde quedaste o empezar de nuevo?
-      const i = $('intro'); i.innerHTML = `<p>Tienes una partida guardada en el capítulo ${p.gen}.</p><div><button id="seguirG">Seguir en el capítulo ${p.gen}</button> <button id="nuevaG">Empezar de nuevo desde la célula</button></div>`
+      const i = $('intro'); i.innerHTML = `<p>Tienes una partida guardada: hace ${miles(Math.round(p.hace))} millones de años.</p><div><button id="seguirG">Seguir donde quedé</button> <button id="nuevaG">Empezar de nuevo desde la célula</button></div>`
       i.hidden = false; pausa = true
       $('seguirG').onclick = () => { i.hidden = true; pausa = false }
       $('nuevaG').onclick = () => { i.hidden = true; pausa = false; nuevaEspecie() }
@@ -150,9 +162,10 @@ function iniciar(d: any) {
       if (!mx && !mz) [mx, mz] = haciaRaton() // sin teclas, manda el mouse
       actualizar(p, v, dt, { x: mx, z: mz, sprint: teclas.has('ShiftLeft') || teclas.has('ShiftRight') || raton.rapido || Math.hypot(joy.x, joy.z) > 0.95, comer, dividir })
       comer = dividir = false
+      p.hace = Math.max(0, p.hace - dt) // 1 segundo ≈ 1 millón de años
       for (const s of v.ruido) sonar(s)
-      if (v.yo !== yoAntes) { // moriste y sigues en otra hermana: el capítulo NO cambia
-        if (yoAntes && !v.fin) { const t = $('titulo'); t.innerHTML = `Moriste. Sigues en otra hermana<small>Mismo capítulo (${p.gen}): tu linaje sigue vivo</small>`; t.style.opacity = '1'; setTimeout(() => t.style.opacity = '0', 3000) }
+      if (v.yo !== yoAntes) { // moriste y sigues en otra hermana: el tiempo sigue igual
+        if (yoAntes && !v.fin) { const t = $('titulo'); t.innerHTML = `Moriste. Sigues en otra hermana<small>Tu linaje sigue vivo</small>`; t.style.opacity = '1'; setTimeout(() => t.style.opacity = '0', 3000) }
         yoAntes = v.yo
       }
       ambiente(Math.min(1, Math.max(0, -fondoY(v.yo.z) / 18))); musicaInicio()
