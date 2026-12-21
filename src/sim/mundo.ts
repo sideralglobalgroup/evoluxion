@@ -196,10 +196,10 @@ export function puedeEngullir(p: Partida, a: Cel, b: Cel, cels?: Cel[]) {
 
 // Al principio nadie tiene boca, pero las burbujas sí se fusionan: si chocas con una burbuja de otro linaje
 // bastante más chica, la absorbes y creces; si es bastante más grande, te absorbe a ti. (Las primeras protocélulas crecían así.)
-// La fusión no está desde el inicio: aparece a mitad del primer capítulo, cuando las burbujas ya crecieron.
+// La fusión no está desde el inicio: aparece a mitad del primer tramo, y después sigue siempre (también cuando ya hay cazadoras).
 let fusionLista = false
 export function puedeFundir(p: Partida, a: Cel, b: Cel) {
-  return fusionLista && !p.caos && !p.cuerpo && a.lin !== b.lin && (a.yo || b.yo) && !a.pegadas && !b.pegadas && rad(a) >= rad(b) * 1.06
+  return fusionLista && !p.cuerpo && a.lin !== b.lin && (a.yo || b.yo) && !a.pegadas && !b.pegadas && rad(a) >= rad(b) * 1.06
 }
 function fusiones(p: Partida, v: Vida, dt: number) {
   // de a poco: mientras se tocan, la grande le va chupando a la chica; la chica se encoge hasta ser un punto y desaparece.
