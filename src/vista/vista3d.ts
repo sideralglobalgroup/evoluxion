@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import B from '../datos/balance.json'
 import { centro, type Pieza } from '../sim/cuerpo'
-import { rad, st, esCuerpo, planoLin, planoDe, claveDe, simDe, nDe, rondas, U, radio, fondoY, parejaDe, type Partida, type Vida, type Cel } from '../sim/mundo'
+import { rad, radChoque, st, esCuerpo, planoLin, planoDe, claveDe, simDe, nDe, rondas, U, radio, fondoY, parejaDe, type Partida, type Vida, type Cel } from '../sim/mundo'
 
 const AGUA = 0x0d4a6e, VERDE = new THREE.Color(0x3cbf4a), OSCURO = new THREE.Color(0x3a2410), VIRUS = new THREE.Color(0xb040ff)
 const lam = (c: number, o: object = {}) => new THREE.MeshLambertMaterial({ color: c, ...o })
@@ -187,7 +187,7 @@ export class Vista {
     }
     this.nutLejos.count = a; this.nutSentidos.count = b
     this.nutLejos.instanceMatrix.needsUpdate = this.nutSentidos.instanceMatrix.needsUpdate = true
-    const ry = rad(yo); this.anillo.position.set(yo.x, fondoY(yo.z) - 0.3, yo.z); this.anillo.scale.setScalar(esCuerpo(yo) ? ry * 1.15 : ry * 1.8 + 0.4)
+    const ry = radChoque(yo); this.anillo.position.set(yo.x, fondoY(yo.z) - 0.3, yo.z); this.anillo.scale.setScalar(esCuerpo(yo) ? ry * 1.15 : ry * 1.8 + 0.4)
     // una hermana que estás tocando: si te divides ahora, se mezclan
     const par = parejaDe(p, v); this.pareja.visible = !!par
     if (par) { this.pareja.position.set(par.x, fondoY(par.z) - 0.3, par.z); this.pareja.scale.setScalar(rad(par) * 1.8 + 0.3) }
