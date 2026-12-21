@@ -14,6 +14,8 @@ body{margin:0;height:100vh;overflow:hidden;font:15px/1.4 system-ui,sans-serif;co
 #rasgos{margin-top:6px}#rasgos small{color:#bcd}
 h4{margin:8px 0 0;font-size:13px;color:#9fd}
 #msg{position:fixed;left:50%;top:14px;transform:translateX(-50%);font-weight:700;font-size:18px;text-shadow:0 1px 4px #000;max-width:60vw;text-align:center}
+#titulo{position:fixed;left:50%;top:32%;transform:translateX(-50%);text-align:center;font:700 34px Georgia,serif;color:#fff;text-shadow:0 2px 10px #000;pointer-events:none;transition:opacity 1s;width:90vw}
+#titulo small{display:block;font:italic 17px Georgia,serif;opacity:.85}
 #narra{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);width:min(700px,90vw);text-align:center;font:italic 19px/1.4 Georgia,serif;color:#fff;text-shadow:0 2px 6px #000;transition:opacity .5s;pointer-events:none}
 #ayuda{position:fixed;left:12px;bottom:12px;background:#062a40d9;padding:8px 12px;border-radius:10px;font-size:13px;max-width:560px}
 #panel{position:fixed;right:16px;top:16px;bottom:16px;width:min(480px,92vw);overflow:auto;background:#f5fbff;color:#10263a;padding:16px 18px;border-radius:12px}
@@ -41,6 +43,7 @@ body{touch-action:none}
 <div id="ayuda"><b>WASD</b>: nadar · <b>Shift</b>: rápido · <b>E</b>: dividirte · <b>Espacio</b>: tragar (si puedes).<br>
 Norte: la orilla y la luz. Sur: lo oscuro, el barro y el hielo. Si mueres, sigues en una hermana. Solo heredas si te divides.</div>
 <div id="narra"></div>
+<div id="titulo"></div>
 <div id="joy"><div id="bola"></div></div><button class="tb" id="bDiv">Dividir</button><button class="tb" id="bComer">Envolver</button>
 <div id="panel" hidden></div>
 <script type="module" src="/src/main.ts"></script>

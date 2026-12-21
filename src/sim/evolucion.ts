@@ -26,7 +26,7 @@ const MAS: Record<keyof Genes, string> = {
   ocelo: 'manchas oculares más grandes', membrana: 'membranas más flexibles', boca: 'bocas más grandes', adhesion: 'pieles más pegajosas',
   pigmento: 'más color contra el sol', termo: 'más resistencia al calor', abrigo: 'más resistencia al frío', coraza: 'paredes más duras', respira: 'más capacidad de usar el oxígeno',
 }
-const CAUSA: Record<string, string> = { calor: 'el calor de las fumarolas', sol: 'el sol', frio: 'el hielo', acido: 'el ácido', tragada: 'otras células que las tragaron', hambre: 'el hambre', tierra: 'las olas que las dejaron en la arena', oxigeno: 'el oxígeno' }
+const CAUSA: Record<string, string> = { virus: 'un virus', calor: 'el calor de las fumarolas', sol: 'el sol', frio: 'el hielo', acido: 'el ácido', tragada: 'otras células que las tragaron', hambre: 'el hambre', tierra: 'las olas que las dejaron en la arena', oxigeno: 'el oxígeno' }
 // Qué rasgo salva de cada muerte.
 const SALVA: Record<string, keyof Genes> = { sol: 'pigmento', acido: 'coraza', frio: 'abrigo', calor: 'termo', oxigeno: 'respira', tragada: 'tamano', hambre: 'quimio', tierra: 'flagelo' }
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1)
@@ -47,6 +47,8 @@ function seleccion(todas: Genes[], vivas: Genes[]) {
 
 // Datos reales, uno por etapa: se prefiere el que tenga que ver con lo que acaba de pasar.
 const DATOS: Record<string, string> = {
+  virus: 'Los virus se esparcen mejor entre seres idénticos. Por eso un cultivo de clones puede morir entero por una sola plaga.',
+  noche: 'Las primeras células verdes vivían al ritmo del día: comían luz de día y se defendían de noche.',
   seleccion: 'Darwin lo llamó selección natural: no gana la más fuerte, gana la que deja hijas.',
   deriva: 'A veces un rasgo se hereda por pura suerte, no porque sirva. Se llama deriva genética.',
   mutacion: 'La mayoría de las mutaciones no sirven para nada, o hacen daño. Solo unas pocas ayudan.',
@@ -72,21 +74,24 @@ function dato(p: Partida, temas: string[]) {
 }
 
 // Lo que puede pasarle al mar entre una generación y otra.
-const EVENTOS: { txt: string; ok: (p: Partida) => boolean; hacer: (p: Partida) => void }[] = [
-  { txt: 'Una fumarola se apagó para siempre. Las que vivían de ella tendrán que buscar otra.', ok: p => p.amb.fum.length > 2, hacer: p => p.amb.fum.splice(Math.floor(Math.random() * p.amb.fum.length), 1) },
-  { txt: 'La roca se abrió en otro lugar: nació una fumarola nueva.', ok: p => p.amb.fum.length < 6, hacer: p => p.amb.fum.push([azar(-30, 30), azar(-2, 20)]) },
-  { txt: 'Llega una época fría: el agua helada sube por la ladera.', ok: p => p.amb.frioZ > 14, hacer: p => { p.amb.frioZ -= 7 } },
-  { txt: 'El mar se entibia: el hielo del fondo retrocede.', ok: p => p.amb.frioZ < 33, hacer: p => { p.amb.frioZ += 6 } },
-  { txt: 'El ácido se expande por el fondo.', ok: p => p.acidos.length < 12, hacer: p => { p.acidos.forEach(a => { a.r0 *= 1.2 }); const r = azar(2.5, 4.5); p.acidos.push({ x: azar(-30, 30), z: azar(-30, 35), r, r0: r, fase: azar(0, 7) }) } },
-  { txt: 'Nubes espesas cubren el cielo: llega menos luz.', ok: p => p.amb.luz > 0.6, hacer: p => { p.amb.luz = Math.max(0.5, p.amb.luz - 0.3) } },
-  { txt: 'El cielo se despeja: la luz llega con fuerza, y quema más.', ok: p => p.amb.luz < 1.4, hacer: p => { p.amb.luz = Math.min(1.5, p.amb.luz + 0.3) } },
-  { txt: 'Vienen tiempos de tormenta: las olas golpean más fuerte.', ok: p => p.amb.ola < 1.8, hacer: p => { p.amb.ola += 0.4 } },
+const EVENTOS: { titulo: string; txt: string; ok: (p: Partida) => boolean; hacer: (p: Partida) => void }[] = [
+  { titulo: 'Hambre en el fondo', txt: 'Una fumarola se apagó para siempre. Las que vivían de ella tendrán que buscar otra.', ok: p => p.amb.fum.length > 2, hacer: p => p.amb.fum.splice(Math.floor(Math.random() * p.amb.fum.length), 1) },
+  { titulo: 'Fuego nuevo', txt: 'La roca se abrió en otro lugar: nació una fumarola nueva.', ok: p => p.amb.fum.length < 6, hacer: p => p.amb.fum.push([azar(-30, 30), azar(-2, 20)]) },
+  { titulo: 'La era del hielo', txt: 'Llega una época fría: el agua helada sube por la ladera.', ok: p => p.amb.frioZ > 14, hacer: p => { p.amb.frioZ -= 7 } },
+  { titulo: 'Aguas tibias', txt: 'El mar se entibia: el hielo del fondo retrocede.', ok: p => p.amb.frioZ < 33, hacer: p => { p.amb.frioZ += 6 } },
+  { titulo: 'El ácido avanza', txt: 'El ácido se expande por el fondo.', ok: p => p.acidos.length < 12, hacer: p => { p.acidos.forEach(a => { a.r0 *= 1.2 }); const r = azar(2.5, 4.5); p.acidos.push({ x: azar(-30, 30), z: azar(-30, 35), r, r0: r, fase: azar(0, 7) }) } },
+  { titulo: 'Tiempo de nubes', txt: 'Nubes espesas cubren el cielo: llega menos luz.', ok: p => p.amb.luz > 0.6, hacer: p => { p.amb.luz = Math.max(0.5, p.amb.luz - 0.3) } },
+  { titulo: 'Sol abrasador', txt: 'El cielo se despeja: la luz llega con fuerza, y quema más.', ok: p => p.amb.luz < 1.4, hacer: p => { p.amb.luz = Math.min(1.5, p.amb.luz + 0.3) } },
+  { titulo: 'La plaga de cazadoras', txt: 'Las cazadoras se multiplican sin control: el mar se llena de bocas.', ok: p => p.lin.some((L, k) => k && !L.extinta && L.pool.some(g => g.membrana >= 0.5)), hacer: p => { const ks = p.lin.map((_, k) => k).filter(k => k && !p.lin[k].extinta && p.lin[k].pool.some(g => g.membrana >= 0.5)); p.amb.plaga = ks[Math.floor(Math.random() * ks.length)] } },
+  { titulo: 'El virus', txt: 'Algo nuevo viaja por el agua: un virus. No se ve, pero se pasa de célula en célula.', ok: p => p.gen >= 2, hacer: p => { p.amb.virus = true } },
+  { titulo: 'Las tormentas', txt: 'Vienen tiempos de tormenta: las olas golpean más fuerte.', ok: p => p.amb.ola < 1.8, hacer: p => { p.amb.ola += 0.4 } },
 ]
 
 const NUEVAS: [string, string, number][] = [['violeta', 'violetas', 0xb48cff], ['dorada', 'doradas', 0xffd04a], ['turquesa', 'turquesas', 0x40e0c0], ['rosada', 'rosadas', 0xff9ad5], ['gris', 'grises', 0xb0b8c0], ['verde agua', 'verde agua', 0x8fffb0]]
 
 export function saltar(p: Partida, v: Vida) {
   const antes = { ...v.yo.g }, causas: string[] = [], eco: string[] = [], mar: string[] = [], temas: string[] = []
+  p.amb.plaga = undefined; p.amb.virus = false
   const div = v.yoHab.divisiones, vivasDe = (k: number) => v.cels.filter(c => c.lin === k)
   const L0 = p.lin[0], mias = vivasDe(0)
   if (div) {
@@ -103,6 +108,7 @@ export function saltar(p: Partida, v: Vida) {
       if (sel) temas.push('deriva')
     }
     if (top === 'sol') temas.push('sol')
+    if (v.bajas[0].virus) { causas.push(`El virus mató a ${v.bajas[0].virus}. Se contagiaba entre las que se parecían: las más distintas resistieron.`); temas.unshift('virus') }
     const nov = v.novedades.find(n => n.lin === 0)
     if (nov) {
       const vive = mias.some(c => c.g[nov.gen] >= 0.05)
@@ -176,7 +182,7 @@ export function saltar(p: Partida, v: Vida) {
   p.oxigeno += vivasLin.reduce((s, L) => s + L.genes.clorofila * 0.5 * Math.min(1, L.n / 8), 0)
   let granCambio = false
   if (!p.oxidado && p.oxigeno >= B.oxigeno.umbral) {
-    p.oxidado = granCambio = true; p.amb.frioZ = Math.max(8, p.amb.frioZ - 10)
+    p.oxidado = granCambio = true; p.capitulo = 'El gran envenenamiento'; p.amb.frioZ = Math.max(8, p.amb.frioZ - 10)
     mar.push('Las células verdes llenaron el mar de oxígeno. Para casi todas es veneno: solo el barro del fondo quedó libre de él. Y el planeta se enfría: el hielo sube.')
     const otras = vivasLin.filter(L => L !== L0), L = otras.sort((a, b) => b.genes.respira - a.genes.respira)[0]
     if (L) { for (const g of L.pool.slice(0, Math.ceil(L.pool.length / 3))) g.respira = Math.max(g.respira, 0.4); L.genes = media(L.pool); mar.push(`Entre las ${L.plural}, unas pocas ya sabían usarlo.`) }
@@ -185,7 +191,7 @@ export function saltar(p: Partida, v: Vida) {
 
   // el mar también cambia
   const posibles = EVENTOS.filter(e => e.ok(p))
-  if (!granCambio && posibles.length && Math.random() < 0.85) { const e = posibles[Math.floor(Math.random() * posibles.length)]; e.hacer(p); mar.push(e.txt) }
+  if (!granCambio) { const e = posibles.length && Math.random() < 0.85 ? posibles[Math.floor(Math.random() * posibles.length)] : null; if (e) { e.hacer(p); mar.push(e.txt) }; p.capitulo = e ? e.titulo : 'El mar en calma' }
 
   // tu próxima célula: una de las que heredaron, al azar. Se compara con la de ahora.
   const extinto = mias.length === 0

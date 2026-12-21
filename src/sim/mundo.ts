@@ -5,14 +5,14 @@ import B from '../datos/balance.json'
 export type Genes = { tamano: number; flagelo: number; quimio: number; clorofila: number; ocelo: number; membrana: number; boca: number; adhesion: number; pigmento: number; termo: number; abrigo: number; coraza: number; respira: number }
 export type Habitos = { absorbido: number; movido: number; luz: number; contacto: number; engullido: number; cerca: number; murio: number; hambre: number; divisiones: number; sol: number; calor: number; quemada: number; frio: number; acido: number }
 export type Linaje = { nombre: string; plural: string; color: number; genes: Genes; n: number; extinta: boolean; casa: number; nace: number; padre: number; muere: number; pool: Genes[] }
-export type Cel = { id: number; lin: number; x: number; z: number; dir: number; e: number; cd: number; yo: boolean; vivo: boolean; causa?: string; ck?: string; meta?: Nutriente; gesta: number; g: Genes }
+export type Cel = { id: number; lin: number; x: number; z: number; dir: number; e: number; cd: number; yo: boolean; vivo: boolean; causa?: string; ck?: string; virus?: number; meta?: Nutriente; gesta: number; g: Genes }
 export type Nutriente = { x: number; z: number; vx: number; vz: number; t: number }
 export type Resto = { id: number; x: number; z: number; t: number; n: number }
 export type Fumarola = { x: number; z: number; estado: 'quieta' | 'aviso' | 'erupcion' | 'apagada'; t: number }
 export type Acido = { x: number; z: number; r: number; r0: number; fase: number }
 export type Roca = { id: number; x: number; z: number; r: number }
 // Lo que el mar es en esta generación: cambia de una a otra.
-export type Ambiente = { fum: [number, number][]; frioZ: number; luz: number; ola: number }
+export type Ambiente = { fum: [number, number][]; frioZ: number; luz: number; ola: number; plaga?: number; virus?: boolean }
 // Un rasgo que pasó de una especie a otra (tragada sin digerir, o por intercambio al rozarse).
 export type Prestamo = { lin: number; de: number; gen: keyof Genes; como: 'tragada' | 'roce' }
 
@@ -30,7 +30,7 @@ export function nuevaPartida() {
   const lin = ([['tu linaje', 'tus células', 0xff8a2a, -8], ['celeste', 'celestes', 0x8fdcff, -15], ['roja', 'rojas', 0xff6a6a, 11]] as [string, string, number, number][])
     .map(([nombre, plural, color, casa], k): Linaje => { const n = k ? B.mundo.porLinaje : B.mundo.clones; return { nombre, plural, color, casa, genes: { ...B.genes }, n, extinta: false, nace: 1, padre: -1, muere: 0, pool: Array.from({ length: n }, () => ({ ...B.genes })) } })
   return {
-    gen: 1, hace: 3900, sigYo: null as Genes | null, oxigeno: 0, oxidado: false, acidos, inicial: { ...B.genes } as Genes, rocas, lin, caos: false,
+    gen: 1, hace: 3900, capitulo: 'El mar en calma', sigYo: null as Genes | null, oxigeno: 0, oxidado: false, acidos, inicial: { ...B.genes } as Genes, rocas, lin, caos: false,
     amb: { fum: B.mundo.fumarolas.map(f => [f[0], f[1]]), frioZ: B.mundo.frio.z, luz: 1, ola: 1 } as Ambiente,
     vistos: [] as string[], // frases del narrador que ya se dijeron (cada una una sola vez)
     historia: [] as { gen: number; texto: string[]; fin: string }[],
@@ -60,7 +60,8 @@ export const enTierra = (z: number) => z < Z.orilla
 // La ladera: al norte sube hasta la orilla, al sur baja a lo oscuro, al barro y al agua helada.
 export const fondoY = (z: number) => -(z + 37) * 0.32
 // Cuánta luz llega (1 en la orilla, 0 en lo hondo): cambia de a poco con la profundidad.
-export const luzEn = (z: number) => Math.max(0, Math.min(1, 1 + fondoY(z) / 12)) * amb.luz
+let dia = 1
+export const luzEn = (z: number) => Math.max(0, Math.min(1, 1 + fondoY(z) / 12)) * amb.luz * dia
 export type Zona = 'superficie' | 'media' | 'oscuro' | 'barro'
 export const zona = (z: number): Zona => z < Z.superficie ? 'superficie' : z < Z.oscuro ? 'media' : z < Z.barro ? 'oscuro' : 'barro'
 export const ZONA: Record<Zona, string> = {
@@ -100,7 +101,8 @@ export function nuevaVida(p: Partida) {
   p.lin.forEach((L, k) => {
     if (L.extinta) return
     const cx = k ? azar(-25, 25) : 0
-    for (let i = 0; i < L.n; i++) cels.push(cel(k, cx + azar(-5, 5), L.casa + azar(-5, 5), emax(k) * azar(0.4, 0.7), { ...L.pool[i % L.pool.length] }))
+    const n = amb.plaga === k ? Math.min(30, L.n * 2) : L.n
+    for (let i = 0; i < n; i++) cels.push(cel(k, cx + azar(-5, 5), L.casa + azar(-5, 5), emax(k) * azar(0.4, 0.7), { ...L.pool[i % L.pool.length] }))
   })
   const nut: Nutriente[] = []
   for (let i = 0; i < 40; i++) nut.push({ x: azar(-T, T), z: azar(Z.orilla, Z.superficie + 4), vx: 0, vz: 0, t: azar(0, 20) })
@@ -111,6 +113,7 @@ export function nuevaVida(p: Partida) {
     cuerpos: 1, muertes: [] as string[], estres: p.lin.map(() => 0), bajas: p.lin.map(() => ({} as Record<string, number>)),
     todas: p.lin.map((_, k) => cels.filter(c => c.lin === k).map(c => c.g)), novedades: [] as { lin: number; gen: keyof Genes; id: number }[], prestamos: [] as Prestamo[], narra: '', narraT: 0,
     yoHab: hab0(), hab: p.lin.map(hab0),
+    blanco: null as Genes | null, dia: 1, virusT: amb.virus ? azar(15, 35) : -1,
     ruido: [] as string[], // sonidos que ocurrieron este cuadro (el audio los lee)
   }
 }
@@ -129,6 +132,8 @@ const FRASES: Record<string, string> = {
   erupcion: 'La roca escupe fuego. Las que estaban cerca no alcanzaron a entender.',
   tierra: 'La ola deja a una célula en la arena. Fuera del agua, la vida todavía no sabe existir.',
   colonia: 'Algunas hermanas ya no se separan. Juntas, aguantan más.',
+  noche: 'Cae la noche. Sin sol, la orilla deja de quemar… y el verde deja de comer.',
+  virus: 'Algo invisible pasa de célula en célula. Mata más a las que se parecen.',
   mutante: 'Una hija nace distinta. Nadie lo eligió: fue un error al copiarse.',
   oxigeno: 'El agua ya no es la misma. El oxígeno quema por dentro a quien no sabe usarlo.',
 }
@@ -212,7 +217,7 @@ function choques(p: Partida, v: Vida, vivas: Cel[], dt: number) {
 // Cerebro simple de las otras células: huir, cazar si pueden, y si no buscar comida sin amontonarse.
 function decidir(p: Partida, v: Vida, c: Cel, vivas: Cel[], dt: number) {
   const M = B.mundo, g = c.g, s = stats(g), r = radio(g, c.e), yo = v.yo, L = p.lin[c.lin]
-  const vis = zona(c.z) === 'oscuro' || zona(c.z) === 'barro' ? 5 + s.quimio * 0.2 : s.vision
+  const vis = (zona(c.z) === 'oscuro' || zona(c.z) === 'barro' ? 5 + s.quimio * 0.2 + 6 * g.ocelo : s.vision) + (amb.plaga === c.lin ? 4 : 0)
   let amenaza: Cel | null = null, presa: Cel | null = null, da = vis, dp = vis, cerca = 0
   for (const o of vivas) {
     if (o === c || !o.vivo) continue
@@ -220,7 +225,7 @@ function decidir(p: Partida, v: Vida, c: Cel, vivas: Cel[], dt: number) {
     if (d < 2) cerca++
     if (o.lin === c.lin || d >= vis || (zona(o.z) === 'barro' && d > 2)) continue
     if (puedeEngullir(p, o, c, vivas) && d < da) { da = d; amenaza = o }
-    else if (c.e < s.emax * 0.6 && puedeEngullir(p, c, o, vivas) && d < dp) { dp = d; presa = o }
+    else if ((c.e < s.emax * 0.6 || amb.plaga === c.lin) && puedeEngullir(p, c, o, vivas) && d < dp) { dp = d; presa = o }
   }
   let vel = s.vel * 0.7 * lento(c.z)
   const peligro = v.fum.find(f => (f.estado === 'aviso' || f.estado === 'erupcion') && dist(f, c) < M.erupcion.radio + 2 && g.termo < 0.8)
@@ -231,6 +236,8 @@ function decidir(p: Partida, v: Vida, c: Cel, vivas: Cel[], dt: number) {
   else if (enTierra(c.z)) c.dir = 0
   else if (zona(c.z) === 'superficie' && g.pigmento < 0.4 && c.e < s.emax * 0.5) c.dir = 0
   else if (amenaza) { c.dir = hacia(amenaza, c); vel = s.vel }
+  // tus hermanas andan contigo: donde tú vives, vive (y se selecciona) tu linaje
+  else if (c.lin === 0 && dist(c, yo) > 8) { c.dir = hacia(c, yo); vel = s.vel * 0.9 }
   else if (presa) { c.dir = hacia(c, presa); vel = s.vel; if (dp < r + radio(presa.g, presa.e) + 0.2 && c.cd <= 0) { c.cd = 1; engullir(p, v, c, presa) } }
   else {
     // la comida elegida se mantiene hasta comerla; si hay mucha gente alrededor, busca otra más lejos
@@ -257,6 +264,9 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
   if (v.fin) return
   v.reloj += dt; v.edad += dt; v.msgT -= dt; v.narraT -= dt; v.ruido = []
   narrar(p, v, 'inicio')
+  // día y noche: de noche la orilla no quema, pero tampoco hay luz para comer
+  v.dia = Math.max(0.12, 0.55 + 0.55 * Math.sin(v.edad * Math.PI * 2 / 80)); dia = v.dia
+  if (v.dia < 0.2) narrar(p, v, 'noche')
   const M = B.mundo, yo = v.yo
   if (p.oxidado) narrar(p, v, 'oxigeno')
 
@@ -315,6 +325,7 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
     if (!c.vivo) continue
     const g = c.g, s = stats(g), h = c.yo ? v.yoHab : v.hab[c.lin], r = radio(g, c.e)
     c.cd -= dt
+    if (c.virus && c.virus > 0) { c.virus -= dt; c.e -= 4 * dt; if (c.virus <= 0) c.virus = -1; if (c.e <= 0) ponCausa(c, 'Un virus te mató', 'virus') }
     if (!c.yo) decidir(p, v, c, vivas, dt)
     if (c.gesta > 0) { c.e -= 0.6 * dt; c.gesta -= dt * ritmoGesta(p, v, c); if (c.gesta <= 0) { c.gesta = 0; partir(p, v, c) } }
     for (const n of v.nut) if (n.t < 1e9 && dist(n, c) < r + 0.35) {
@@ -323,7 +334,7 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
     }
     const L = luzEn(c.z)
     c.e += s.luz * 1.5 * L * L * dt; h.luz += L * L * dt
-    if (zona(c.z) === 'superficie') { const q = (Z.superficie - c.z) / (Z.superficie - Z.orilla) * amb.luz; h.sol += q * dt; c.e -= M.uv * q * Math.max(0, 1 - g.pigmento) * dt; if (c.e <= 0) ponCausa(c, 'El sol te quemó', 'sol') }
+    if (zona(c.z) === 'superficie') { const q = (Z.superficie - c.z) / (Z.superficie - Z.orilla) * amb.luz * dia; h.sol += q * dt; c.e -= M.uv * q * Math.max(0, 1 - g.pigmento) * dt; if (c.e <= 0) ponCausa(c, 'El sol te quemó', 'sol') }
     c.x += corriente(c.z, v.reloj) * dt
     for (const f of v.fum) {
       const d = dist(f, c)
@@ -342,6 +353,17 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
   // OJO: se toman de v.cels (no de "vivas") para no perder a las que nacieron en este cuadro
   const vivas2 = v.cels.filter(c => c.vivo)
   choques(p, v, vivas2, dt)
+  // el virus: entra en algunas células y se pasa por contacto. Ataca a un tipo de genes: cuanto más te pareces, más te contagia.
+  if (v.virusT > 0 && (v.virusT -= dt) <= 0) {
+    const L = Math.random() < 0.5 ? 0 : 1 + Math.floor(Math.random() * (p.lin.length - 1)), suyas = vivas2.filter(c => c.lin === L)
+    v.blanco = suyas[0]?.g ?? null; for (const c of suyas.slice(0, 3)) c.virus = 12
+    if (v.blanco) narrar(p, v, 'virus')
+  }
+  if (v.blanco) for (const a of vivas2) if (a.virus && a.virus > 0) for (const b of vivas2) {
+    if (b.virus || b === a || dist(a, b) > 1.2) continue
+    const dif = (Object.keys(b.g) as (keyof Genes)[]).reduce((s, k) => s + Math.abs(b.g[k] - v.blanco![k]), 0)
+    if (Math.random() < dt * 1.5 * Math.exp(-dif / 0.25)) { b.virus = 12; if (b.yo) aviso(v, 'Te contagiaste del virus') }
+  }
   v.cels = vivas2
 
   // si tu célula muere, sigues en la hermana más cercana; la generación termina cuando muere todo tu linaje

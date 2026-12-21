@@ -33,19 +33,22 @@ if (matchMedia('(pointer: coarse)').matches) {
   $('bComer').addEventListener('pointerdown', e => { e.preventDefault(); comer = true })
 }
 
-function empezarVida() { v = nuevaVida(p); vista.escenario(p); modo = 'jugar'; $('panel').hidden = true }
+function empezarVida() {
+  v = nuevaVida(p); vista.escenario(p); modo = 'jugar'; $('panel').hidden = true
+  const t = $('titulo'); t.innerHTML = `Capítulo ${p.gen}: ${esc(p.capitulo)}<small>Hace ${miles(p.hace)} millones de años</small>`; t.style.opacity = '1'; setTimeout(() => t.style.opacity = '0', 4000)
+}
 function nuevaEspecie() { p = nuevaPartida(); empezarVida() }
 
 function hud() {
   const st = stats(v.yo.g)
   const barra = (id: string, x: number) => ($(id) as HTMLElement).style.width = Math.max(0, Math.min(100, x)) + '%'
   barra('bEnergia', v.yo.e / st.emax * 100); barra('bVida', 100 - v.edad / B.vida.segundos * 100)
-  $('gen').textContent = `Etapa ${p.gen} de ${B.generaciones} · hace ${miles(p.hace)} millones de años`
+  $('gen').textContent = `Capítulo ${p.gen} de ${B.generaciones} · hace ${miles(p.hace)} millones de años`
   const mias = v.cels.filter(c => c.lin === 0).length
   $('linaje').textContent = `Tu linaje: ${mias} ${mias === 1 ? 'célula' : 'células'}${v.yoHab.divisiones ? '' : ' · divídete (E) para heredar'}`
   const caz = p.lin.filter((L, k) => !L.extinta && v.cels.some(c => c.lin === k && stats(c.g).engulle))
   $('rol').textContent = caz.length ? `Ya hay cazadoras: ${caz.map(L => L.plural).join(', ')}` : 'Todo es calma: nadie se come a nadie'
-  $('zona').textContent = (v.yo.z < B.mundo.zonas.orilla ? '¡EN LA ARENA!' : ZONA[zona(v.yo.z)]) + (enFrio(v.yo.z) ? ' · AGUA HELADA' : '') + (p.acidos.some(a => Math.hypot(a.x - v.yo.x, a.z - v.yo.z) < a.r) ? ' · ÁCIDO' : '') + (p.oxidado && v.yo.z < B.mundo.zonas.barro && v.yo.g.respira < 0.5 ? ' · OXÍGENO' : '')
+  $('zona').textContent = (v.yo.z < B.mundo.zonas.orilla ? '¡EN LA ARENA!' : ZONA[zona(v.yo.z)]) + (enFrio(v.yo.z) ? ' · AGUA HELADA' : '') + (p.acidos.some(a => Math.hypot(a.x - v.yo.x, a.z - v.yo.z) < a.r) ? ' · ÁCIDO' : '') + (v.yo.virus && v.yo.virus > 0 ? ' · VIRUS' : '') + (v.dia < 0.3 ? ' · NOCHE' : '') + (p.oxidado && v.yo.z < B.mundo.zonas.barro && v.yo.g.respira < 0.5 ? ' · OXÍGENO' : '')
   $('msg').textContent = v.yo.gesta > 0 ? `Dividiéndote… ${Math.round((1 - v.yo.gesta / B.vida.gestacion) * 100)}%` : v.msgT > 0 ? v.msg : ''
   const n = $('narra'); n.textContent = v.narraT > 0 ? v.narra : ''; n.style.opacity = v.narraT > 0 ? String(Math.min(1, v.narraT)) : '0'
 }
