@@ -62,7 +62,7 @@ function empezarVida() {
   const t = $('titulo'); t.innerHTML = `Capítulo ${p.gen}: ${esc(p.capitulo)}<small>${esc(p.reto)} · Hace ${miles(p.hace)} millones de años</small>`; t.style.opacity = '1'; setTimeout(() => t.style.opacity = '0', 4000)
 }
 // La partida se guarda al empezar cada capítulo: si cierras, sigues donde quedaste.
-const CLAVE = 'evolucion-partida'
+const CLAVE = 'evolucion-partida-v2' // subir el número cuando cambian las reglas del inicio: así no se carga una partida vieja
 function guardar() { try { localStorage.setItem(CLAVE, JSON.stringify(p)) } catch { /* sin guardado */ } }
 function cargado() { try { const t = localStorage.getItem(CLAVE); return t ? JSON.parse(t) : null } catch { return null } }
 function nuevaEspecie() { p = nuevaPartida(); if (import.meta.env.DEV && location.hash) { if (location.hash === '#colonia') p.pegadas = 5; else p.cuerpo = location.hash.slice(1) as any; p.lin[0].pool.forEach(g => { g.flagelo = 0.5; g.clorofila = 0.4; g.ocelo = 0.3; g.coraza = 0.3 }) } empezarVida() } // (solo para probar: #fronda, #esfera…)
