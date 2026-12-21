@@ -120,14 +120,6 @@ function regalo(p: Partida, v: Vida, c: Cel) {
 }
 const ponCausa = (c: Cel, t: string, k: string) => { if (!c.causa) { c.causa = t; c.ck = k } }
 
-// La Reina Roja: si las demás especies ganaron algo que tú no tienes, o el mar se puso duro (cazadoras, oxígeno),
-// tu linaje está presionado: las hijas que salen distintas tienen más chance, y así nunca se queda sin salida.
-export function presionDe(p: Partida) {
-  const mio = p.lin[0].genes, rivales = p.lin.filter((L, k) => k && !L.extinta)
-  const atras = (Object.keys(mio) as (keyof Genes)[]).some(k => k !== 'tamano' && mio[k] < 0.05 && rivales.some(L => L.genes[k] >= 0.3))
-  const cazan = p.caos && mio.coraza < 0.2 && mio.membrana < 0.3 && mio.tamano < 1
-  return atras || cazan || (p.oxidado && mio.respira < 0.3)
-}
 export function nuevaVida(p: Partida) {
   amb = p.amb; fijarForma(p)
   const cels: Cel[] = [], emax = (k: number) => 100 * p.lin[k].genes.tamano
@@ -151,7 +143,7 @@ export function nuevaVida(p: Partida) {
     cuerpos: 1, muertes: [] as string[], estres: p.lin.map(() => 0), bajas: p.lin.map(() => ({} as Record<string, number>)),
     todas: p.lin.map((_, k) => cels.filter(c => c.lin === k).map(c => c.g)), novedades: [] as { lin: number; gen: keyof Genes; id: number }[], prestamos: [] as Prestamo[], narra: '', narraT: 0,
     yoHab: hab0(), hab: p.lin.map(hab0),
-    msgR: -99, chupaT: 0, presion: presionDe(p), meta: null as Meta | null, premio: false,
+    msgR: -99, chupaT: 0, meta: null as Meta | null, premio: false,
     blanco: null as Genes | null, dona: null as { g: Genes; lin: number } | null, regalos: [] as { lin: number; gen: keyof Genes; de: number }[], pulso: 0, dia: 1, virusT: amb.virus ? azar(15, 35) : -1,
     ruido: [] as string[], // sonidos que ocurrieron este cuadro (el audio los lee)
   }
@@ -226,28 +218,33 @@ export function puedeEngullir(p: Partida, a: Cel, b: Cel, cels?: Cel[]) {
 // La fusión no está desde el inicio: aparece a mitad del primer tramo, y después sigue siempre (también cuando ya hay cazadoras).
 let fusionLista = false
 export function puedeFundir(p: Partida, a: Cel, b: Cel) {
-  return fusionLista && !p.cuerpo && a.lin !== b.lin && (a.yo || b.yo) && !a.pegadas && !b.pegadas && rad(a) >= rad(b) * 1.06
+  return fusionLista && !p.cuerpo && a.lin !== b.lin && !a.pegadas && !b.pegadas && rad(a) >= rad(b) * 1.06
 }
 function fusiones(p: Partida, v: Vida, dt: number) {
   // de a poco: mientras se tocan, la grande le va chupando a la chica; la chica se encoge hasta ser un punto y desaparece.
-  // Si se separan a tiempo, la chica se salva (y de a poco recupera su tamaño).
-  const y = v.yo; v.chupaT = Math.max(0, (v.chupaT ?? 0) - dt)
-  for (const o of v.cels) {
-    if (!o.vivo || o === y) continue
-    // a una hermana solo la absorbes si tú quieres (Espacio o clic), y si eres más grande
-    const hermana = o.lin === 0 && v.chupaT > 0 && !p.cuerpo && !y.pegadas && !o.pegadas && rad(y) >= rad(o) * 1.06
-    const [g, c] = puedeFundir(p, y, o) || hermana ? [y, o] : puedeFundir(p, o, y) ? [o, y] : [null, null]
-    if (!g || !c || rad(o) + rad(y) - dist(o, y) <= 0) { if (o.mengua && o.mengua < 1) o.mengua = Math.min(1, o.mengua + dt * 0.04); continue }
-    const toque = rad(o) + rad(y) - dist(o, y), e0 = Math.max(1, c.e), q = Math.min(c.e, dt * (20 + 80 * toque) * (c === y ? 0.5 : 1))
-    c.e -= q; g.e = Math.min(st(g).emax, g.e + q * 0.9); if (g === y) v.yoHab.absorbido += q * 0.9 // cuenta para el reto de juntar energía
-    c.mengua = (c.mengua ?? 1) * Math.sqrt(Math.max(0.01, c.e / e0))
-    if (g === y) { v.pulso = 0.12; if (Math.random() < dt * 6) v.ruido.push('comer') }
-    if (c.mengua > 0.12 && c.e > 0.5) continue
-    c.vivo = false
-    if (g === y) { v.yoHab.engullido++; v.hab[c.lin].murio++; v.ruido.push('tragar'); if (c.lin !== 0) narrar(p, v, 'fusion') }
-    else { ponCausa(y, `Una burbuja ${p.lin[g.lin].nombre} más grande te absorbió`, 'tragada'); v.ruido.push('tragar'); return }
+  // Si se separan a tiempo, la chica se salva (y de a poco recupera su tamaño). Pasa entre todas las especies, no solo contigo.
+  const y = v.yo, cels = v.cels, tocadas = new Set<Cel>(); v.chupaT = Math.max(0, (v.chupaT ?? 0) - dt)
+  for (const g of cels) {
+    if (!g.vivo) continue
+    for (const c of vecinas(g, rad(g) + 2, cels)) {
+      if (c === g || !c.vivo || !g.vivo) continue
+      // a una hermana solo la absorbes si tú quieres (Espacio o clic), y si eres más grande
+      const hermana = g === y && c.lin === 0 && v.chupaT > 0 && !p.cuerpo && !y.pegadas && !c.pegadas && rad(y) >= rad(c) * 1.06
+      if (!hermana && !puedeFundir(p, g, c)) continue
+      const toque = rad(g) + rad(c) - dist(g, c); if (toque <= 0) continue
+      tocadas.add(c)
+      const e0 = Math.max(1, c.e), q = Math.min(c.e, dt * (20 + 80 * toque) * (c === y ? 0.5 : 1))
+      c.e -= q; g.e = Math.min(st(g).emax, g.e + q * 0.9); if (g === y) v.yoHab.absorbido += q * 0.9 // cuenta para el reto de juntar energía
+      c.mengua = (c.mengua ?? 1) * Math.sqrt(Math.max(0.01, c.e / e0))
+      if (g === y) { v.pulso = 0.12; if (Math.random() < dt * 6) v.ruido.push('comer') }
+      if (c.mengua > 0.12 && c.e > 0.5) continue
+      c.vivo = false; v.hab[c.lin].murio++; v.bajas[c.lin].tragada = (v.bajas[c.lin].tragada ?? 0) + 1
+      if (g === y) { v.yoHab.engullido++; v.ruido.push('tragar'); if (c.lin !== 0) narrar(p, v, 'fusion') }
+      else v.hab[g.lin].engullido++
+      if (c === y) { ponCausa(y, `Una burbuja ${p.lin[g.lin].nombre} más grande te absorbió`, 'tragada'); v.ruido.push('tragar') }
+    }
   }
-  if (y.mengua && y.mengua < 1) y.mengua = Math.min(1, y.mengua + dt * 0.04)
+  for (const c of cels) if (c.vivo && !tocadas.has(c) && c.mengua && c.mengua < 1) c.mengua = Math.min(1, c.mengua + dt * 0.04)
 }
 function engullir(p: Partida, v: Vida, a: Cel, b: Cel) {
   b.vivo = false; a.e = Math.min(st(a).emax, a.e + b.e * 0.7 + 10)
@@ -295,7 +292,7 @@ function partir(p: Partida, v: Vida, c: Cel) {
   // con pareja, la hija mezcla rasgo por rasgo lo de las dos madres
   const base = c.pareja ? mezclar(p, v, c, c.pareja) : c.g; c.pareja = undefined
   // en el primer capítulo todas son burbujas simples: lo nuevo (colas, sensores…) recién aparece después
-  const lugar = lugarEstres(p, v, c), m = mutar(base, !!lugar || (c.lin === 0 && v.presion), p.gen > 1, ({ acido: 'coraza', frio: 'abrigo', calor: 'termo', sol: 'pigmento' } as Record<string, keyof Genes>)[lugar]), h = cel(c.lin, c.x + azar(-0.6, 0.6), c.z + azar(-0.6, 0.6), c.e, m.g)
+  const lugar = lugarEstres(p, v, c), m = mutar(base, !!lugar, p.gen > 1, ({ acido: 'coraza', frio: 'abrigo', calor: 'termo', sol: 'pigmento' } as Record<string, keyof Genes>)[lugar]), h = cel(c.lin, c.x + azar(-0.6, 0.6), c.z + azar(-0.6, 0.6), c.e, m.g)
   v.cels.push(h); v.todas[c.lin].push(m.g)
   if (lugar) v.estres[c.lin]++
   if (m.nuevo) { v.novedades.push({ lin: c.lin, gen: m.nuevo, id: h.id }); if (c.yo) { aviso(v, `¡Tu hija nació distinta: con ${CUERPO[m.nuevo]}!`); narrar(p, v, 'mutante') } }
@@ -340,8 +337,8 @@ function decidir(p: Partida, v: Vida, c: Cel, vivas: Cel[], dt: number) {
     const d = dist(o, c)
     if (d < 2) cerca++
     if (o.lin === c.lin || d >= vis || (zona(o.z) === 'barro' && d > 2)) continue
-    if (puedeEngullir(p, o, c, vivas) && d < da) { da = d; amenaza = o }
-    else if ((c.e < s.emax * 0.6 || amb.plaga === c.lin) && puedeEngullir(p, c, o, vivas) && d < dp) { dp = d; presa = o }
+    if ((puedeEngullir(p, o, c, vivas) || puedeFundir(p, o, c)) && d < da) { da = d; amenaza = o }
+    else if ((c.e < s.emax * 0.6 || amb.plaga === c.lin) && (puedeEngullir(p, c, o, vivas) || puedeFundir(p, c, o)) && d < dp) { dp = d; presa = o }
   }
   let vel = s.vel * 0.7 * lento(c.z)
   const peligro = v.fum.find(f => (f.estado === 'aviso' || f.estado === 'erupcion') && dist(f, c) < M.erupcion.radio + 2 && g.termo < 0.8)
@@ -354,7 +351,7 @@ function decidir(p: Partida, v: Vida, c: Cel, vivas: Cel[], dt: number) {
   else if (amenaza) { c.dir = hacia(amenaza, c); vel = s.vel }
   // tus hermanas andan contigo: donde tú vives, vive (y se selecciona) tu linaje
   else if (c.lin === 0 && dist(c, yo) > 8 && !lugarEstres(p, v, yo) && !enTierra(yo.z)) { c.dir = hacia(c, yo); vel = s.vel * 0.9 } // pero no te siguen adonde te estás quemando
-  else if (presa) { c.dir = hacia(c, presa); vel = s.vel; if (dp < r + rad(presa) + 0.2 && c.cd <= 0) { c.cd = 1; engullir(p, v, c, presa) } }
+  else if (presa) { c.dir = hacia(c, presa); vel = s.vel; if (dp < r + rad(presa) + 0.2 && c.cd <= 0 && puedeEngullir(p, c, presa, vivas)) { c.cd = 1; engullir(p, v, c, presa) } }
   else {
     // la comida elegida se mantiene hasta comerla; si hay mucha gente alrededor, busca otra más lejos
     const sentidos = Math.max(vis, s.quimio)

@@ -132,11 +132,11 @@ export function saltar(p: Partida, v: Vida) {
     if (mias.length) {
       L0.pool = muestra(mias.map(c => ({ ...c.g })), 20)
       // pasan ~300 millones de años: lo nuevo que sobrevivió se esparce por el linaje. Si sirve para lo que viviste
-      // (o para no quedarte atrás de las demás), se esparce casi a todas; si no, solo a algunas.
-      const h = v.yoHab, sirve: Partial<Record<keyof Genes, boolean>> = { abrigo: h.frio > 8, pigmento: h.sol > 5, termo: h.calor > 4, coraza: h.acido > 4, clorofila: h.luz > 25, ocelo: h.luz > 25, flagelo: h.movido > 250, quimio: h.movido > 250, membrana: h.contacto > 5 || h.engullido > 0, adhesion: h.contacto > 5 || div > 3, respira: p.oxidado }
+      // se esparce casi a todas; si no, solo a algunas.
+      const h = v.yoHab, cazadas = v.bajas[0].tragada ?? 0, sirve: Partial<Record<keyof Genes, boolean>> = { abrigo: h.frio > 8, pigmento: h.sol > 5, termo: h.calor > 4, clorofila: h.luz > 25, ocelo: h.luz > 25, flagelo: h.movido > 250, quimio: h.movido > 250, membrana: h.contacto > 5 || h.engullido > 0 || cazadas >= 3, coraza: h.acido > 4 || cazadas >= 3, adhesion: h.contacto > 5 || div > 3, respira: p.oxidado }
       for (const k of claves(L0.genes)) {
         const con = mias.filter(c => c.g[k] >= 0.05 && antes[k] < 0.05); if (!con.length) continue
-        for (const g of L0.pool) if (g[k] < 0.05 && Math.random() < (sirve[k] || v.presion ? 0.85 : 0.4)) g[k] = con[0].g[k]
+        for (const g of L0.pool) if (g[k] < 0.05 && Math.random() < (sirve[k] ? 0.85 : 0.4)) g[k] = con[0].g[k]
       }
       L0.genes = media(L0.pool)
     }
@@ -235,10 +235,10 @@ export function saltar(p: Partida, v: Vida) {
   // Lo que viviste no te cambia directo, pero sí cambia quién sobrevive (y el estrés hace que los genes se copien peor).
   const h = v.yoHab, vivido: Partial<Record<keyof Genes, string>> = {
     abrigo: h.frio > 8 ? 'Pasaste mucho tiempo en el agua helada' : '', pigmento: h.sol > 5 ? 'Te expusiste mucho al sol de la orilla' : '',
-    termo: h.calor > 4 ? 'Viviste pegada al calor de las fumarolas' : '', coraza: h.acido > 4 ? 'Cruzaste el ácido una y otra vez' : '',
+    termo: h.calor > 4 ? 'Viviste pegada al calor de las fumarolas' : '', coraza: h.acido > 4 ? 'Cruzaste el ácido una y otra vez' : (v.bajas[0].tragada ?? 0) >= 3 ? 'Otras células se tragaron a muchas de tus hermanas' : '',
     clorofila: h.luz > 25 ? 'Pasaste mucho tiempo bajo la luz' : '', ocelo: h.luz > 25 ? 'Pasaste mucho tiempo entre luz y sombra' : '',
     flagelo: h.movido > 250 ? 'Nadaste muchísimo buscando comida' : '', quimio: h.hambre > 0 || h.movido > 250 ? 'Pasaste hambre buscando comida' : '',
-    membrana: h.contacto > 5 ? 'Te rozaste una y otra vez con otras células' : '', boca: h.engullido > 0 ? 'Aprendiste a tragar a otras' : '',
+    membrana: h.contacto > 5 ? 'Te rozaste una y otra vez con otras células' : (v.bajas[0].tragada ?? 0) >= 3 ? 'Otras células se tragaron a muchas de tus hermanas' : '', boca: h.engullido > 0 ? 'Aprendiste a tragar a otras' : '',
     adhesion: h.contacto > 5 || h.divisiones > 3 ? 'Viviste rodeada de tus hermanas' : '', respira: p.oxidado ? 'El oxígeno llenó el agua donde vivías' : '',
   }
   let nuevos = 0 // el primer cambio se cuenta largo; los demás, cortos
@@ -246,7 +246,6 @@ export function saltar(p: Partida, v: Vida) {
     const a = antes[k], b = sig[k], por = vivido[k]
     if (a < 0.05 && b >= 0.05) cuerpo.unshift(nuevos++ ? `Y además le salió ${CUERPO[k]}.` : por
       ? `¡Wow! ${por}. Eso estresó a tus células, copiaron peor sus genes… y a una de tus descendientes le salió ${CUERPO[k]}. Las que la tenían aguantaron mejor. Veamos a dónde nos lleva esto…`
-      : v.presion ? `Las demás especies cambiaron a tu alrededor y tu linaje no podía quedarse atrás. A una de tus descendientes le salió ${CUERPO[k]}, y las que la tenían se defendieron mejor. Veamos a dónde nos lleva esto…`
       : `¡Algo raro! Al copiarse, un gen salió distinto: a tu descendiente le salió ${CUERPO[k]}. Nadie sabe todavía si sirve para algo. Veamos a dónde nos lleva esto…`)
     else if (a >= 0.05 && b < 0.05) cuerpo.push(`Ya no tienes ${CUERPO[k]}: mantenerlo costaba energía y no te estaba sirviendo.`)
     else if (Math.abs(b - a) > 0.06 && k !== 'tamano' && b > a && por) cuerpo.push(`Más ${CUERPO[k]}: ${por.toLowerCase()}, y ahí sobrevivían las que tenían más.`)
@@ -273,7 +272,7 @@ export function saltar(p: Partida, v: Vida) {
   const d = forma ? FORMAS[p.cuerpo!].dato : dato(p, temas)
   p.historia.push({ gen: p.gen, texto: [...causas, ...eco, ...mar], fin: v.fin })
   p.gen++
-  return { antes, causas, eco, mar, multicelular, forma, extinto, paso, dato: d, cuerpo: cuerpo.length ? cuerpo : v.presion ? ['El mar cambió y tu linaje todavía no encuentra cómo responder. Las que salgan distintas tendrán su oportunidad.'] : ['Tu linaje casi no cambió. Cuando a una especie le va bien donde vive, los cambios no se quedan: las cianobacterias siguen casi iguales desde hace más de 2.000 millones de años.'] }
+  return { antes, causas, eco, mar, multicelular, forma, extinto, paso, dato: d, cuerpo: cuerpo.length ? cuerpo : ['Tu linaje casi no cambió. Cuando a una especie le va bien donde vive, los cambios no se quedan: las cianobacterias siguen casi iguales desde hace más de 2.000 millones de años.'] }
 }
 
 // En qué se está convirtiendo tu linaje.
