@@ -6,7 +6,7 @@ import { FORMAS, nCel, ancho, type Forma } from './cuerpo'
 export type Genes = { tamano: number; flagelo: number; quimio: number; clorofila: number; ocelo: number; membrana: number; boca: number; adhesion: number; pigmento: number; termo: number; abrigo: number; coraza: number; respira: number }
 export type Habitos = { absorbido: number; movido: number; luz: number; contacto: number; engullido: number; cerca: number; murio: number; hambre: number; divisiones: number; sexo: number; sol: number; calor: number; quemada: number; frio: number; acido: number }
 export type Linaje = { nombre: string; plural: string; color: number; genes: Genes; n: number; extinta: boolean; casa: number; nace: number; padre: number; muere: number; pool: Genes[]; forma?: Forma }
-export type Cel = { id: number; lin: number; x: number; z: number; dir: number; e: number; cd: number; yo: boolean; vivo: boolean; causa?: string; ck?: string; vx?: number; vz?: number; virus?: number; pareja?: Genes; pegadas?: number; meta?: Nutriente; gesta: number; g: Genes }
+export type Cel = { id: number; lin: number; x: number; z: number; dir: number; e: number; cd: number; yo: boolean; vivo: boolean; causa?: string; ck?: string; vx?: number; vz?: number; mengua?: number; virus?: number; pareja?: Genes; pegadas?: number; meta?: Nutriente; gesta: number; g: Genes }
 export type Nutriente = { x: number; z: number; vx: number; vz: number; t: number; m?: number } // m: tamaño del bocado
 export type Resto = { id: number; x: number; z: number; t: number; n: number }
 export type Fumarola = { x: number; z: number; estado: 'quieta' | 'aviso' | 'erupcion' | 'apagada'; t: number }
@@ -67,7 +67,7 @@ export function st(c: Cel) {
   const n = nCel(c.g), F = FORMAS[formas[c.lin]!]
   return { ...s, vel: (1.1 + 2.2 * c.g.flagelo) * F.vel, emax: s.emax * n * 0.35, gasto: s.gasto * n * 0.15, luz: s.luz * n * 0.3 * F.luz, vision: s.vision + 4, quimio: s.quimio + 3, engulle: F.come || c.g.membrana >= 0.3, ratio: 1.2 }
 }
-export const rad = (c: Cel) => esCuerpo(c) ? 0.28 * ancho(formas[c.lin]!, nCel(c.g)) : radio(c.g, c.e) * (1 + 0.55 * Math.sqrt(c.pegadas ?? 0))
+export const rad = (c: Cel) => esCuerpo(c) ? 0.28 * ancho(formas[c.lin]!, nCel(c.g)) : radio(c.g, c.e) * (1 + 0.55 * Math.sqrt(c.pegadas ?? 0)) * (c.mengua ?? 1)
 export const radio = (g: Genes, e: number) => 0.32 * Math.sqrt(g.tamano) * (0.75 + 0.5 * Math.max(0, Math.min(1, e / (100 * g.tamano))))
 let amb: Ambiente = { fum: [], frioZ: B.mundo.frio.z, luz: 1, ola: 1 }
 export const enLuz = (z: number) => z < Z.superficie
@@ -142,7 +142,7 @@ export function nuevaVida(p: Partida) {
     cuerpos: 1, muertes: [] as string[], estres: p.lin.map(() => 0), bajas: p.lin.map(() => ({} as Record<string, number>)),
     todas: p.lin.map((_, k) => cels.filter(c => c.lin === k).map(c => c.g)), novedades: [] as { lin: number; gen: keyof Genes; id: number }[], prestamos: [] as Prestamo[], narra: '', narraT: 0,
     yoHab: hab0(), hab: p.lin.map(hab0),
-    msgR: -99, meta: null as Meta | null, premio: false,
+    msgR: -99, chupaT: 0, meta: null as Meta | null, premio: false,
     blanco: null as Genes | null, dona: null as { g: Genes; lin: number } | null, regalos: [] as { lin: number; gen: keyof Genes; de: number }[], pulso: 0, dia: 1, virusT: amb.virus ? azar(15, 35) : -1,
     ruido: [] as string[], // sonidos que ocurrieron este cuadro (el audio los lee)
   }
@@ -194,19 +194,24 @@ export function puedeFundir(p: Partida, a: Cel, b: Cel) {
   return fusionLista && !p.caos && !p.cuerpo && a.lin !== b.lin && (a.yo || b.yo) && !a.pegadas && !b.pegadas && rad(a) >= rad(b) * 1.06
 }
 function fusiones(p: Partida, v: Vida, dt: number) {
-  // de a poco: mientras se tocan, la grande le va chupando a la chica; la chica se encoge y puede escapar
-  const y = v.yo
+  // de a poco: mientras se tocan, la grande le va chupando a la chica; la chica se encoge hasta ser un punto y desaparece.
+  // Si se separan a tiempo, la chica se salva (y de a poco recupera su tamaño).
+  const y = v.yo; v.chupaT = Math.max(0, (v.chupaT ?? 0) - dt)
   for (const o of v.cels) {
     if (!o.vivo || o === y) continue
-    const toque = rad(o) + rad(y) - dist(o, y); if (toque <= 0) continue
-    const [g, c] = puedeFundir(p, y, o) ? [y, o] : puedeFundir(p, o, y) ? [o, y] : [null, null]; if (!g || !c) continue
-    const q = Math.min(c.e, dt * (20 + 80 * toque)); c.e -= q; g.e = Math.min(st(g).emax, g.e + q * 0.9)
+    // a una hermana solo la absorbes si tú quieres (Espacio o clic), y si eres más grande
+    const hermana = o.lin === 0 && v.chupaT > 0 && !p.cuerpo && !y.pegadas && !o.pegadas && rad(y) >= rad(o) * 1.06
+    const [g, c] = puedeFundir(p, y, o) || hermana ? [y, o] : puedeFundir(p, o, y) ? [o, y] : [null, null]
+    if (!g || !c || rad(o) + rad(y) - dist(o, y) <= 0) { if (o.mengua && o.mengua < 1) o.mengua = Math.min(1, o.mengua + dt * 0.04); continue }
+    const toque = rad(o) + rad(y) - dist(o, y), e0 = Math.max(1, c.e), q = Math.min(c.e, dt * (20 + 80 * toque))
+    c.e -= q; g.e = Math.min(st(g).emax, g.e + q * 0.9); c.mengua = (c.mengua ?? 1) * Math.sqrt(Math.max(0.01, c.e / e0))
     if (g === y) { v.pulso = 0.12; if (Math.random() < dt * 6) v.ruido.push('comer') }
-    if (c.e > 2) continue
+    if (c.mengua > 0.12 && c.e > 0.5) continue
     c.vivo = false
-    if (g === y) { v.yoHab.engullido++; v.hab[c.lin].murio++; v.ruido.push('tragar'); narrar(p, v, 'fusion') }
+    if (g === y) { v.yoHab.engullido++; v.hab[c.lin].murio++; v.ruido.push('tragar'); if (c.lin !== 0) narrar(p, v, 'fusion') }
     else { ponCausa(y, `Una burbuja ${p.lin[g.lin].nombre} más grande te absorbió`, 'tragada'); v.ruido.push('tragar'); return }
   }
+  if (y.mengua && y.mengua < 1) y.mengua = Math.min(1, y.mengua + dt * 0.04)
 }
 function engullir(p: Partida, v: Vida, a: Cel, b: Cel) {
   b.vivo = false; a.e = Math.min(st(a).emax, a.e + b.e * 0.7 + 10)
@@ -419,10 +424,11 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
       else dividir(p, v, yo)
     }
   }
+  if (ent.comer) v.chupaT = 2.5 // por si quieres absorber a una hermana más chica que estás tocando
   if (ent.comer && yo.cd <= 0) {
     yo.cd = 0.5
     const r = rad(yo), otra = v.cels.filter(o => o.vivo && !o.yo && dist(o, yo) < r + rad(o) + 0.35).sort((a, b) => dist(a, yo) - dist(b, yo))[0]
-    if (!sy.engulle) aviso(v, 'No tienes cómo comerte a otra célula')
+    if (!sy.engulle) { if (otra && !p.cuerpo && (otra.lin === 0 ? rad(yo) >= rad(otra) * 1.06 : puedeFundir(p, yo, otra))) aviso(v, otra.lin === 0 ? 'Absorbes a tu hermana…' : 'La vas absorbiendo…'); else if (otra) aviso(v, 'Es más grande que tú: no puedes absorberla') }
     else if (!otra) { /* nada que tragar */ }
     else if (!puedeEngullir(p, yo, otra, v.cels)) aviso(v, 'Es muy grande para envolverla')
     else engullir(p, v, yo, otra)
