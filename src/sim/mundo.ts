@@ -189,10 +189,36 @@ function narrar(p: Partida, v: Vida, k: string) {
 
 // ¿Puede a envolver a b? Necesita membrana flexible y ser bastante más grande (con boca, basta con ser igual).
 // Una célula pegada a dos hermanas de su colonia es más difícil de tragar.
+// Grilla: el mar dividido en casillas, para que cada célula mire solo a las de al lado (así caben muchas más).
+const CASILLA = 4
+let grilla = new Map<number, Cel[]>(), grillaDe: Cel[] | null = null
+const llave = (i: number, j: number) => (i + 500) * 1000 + (j + 500)
+function armarGrilla(cels: Cel[]) {
+  grilla = new Map(); grillaDe = cels
+  for (const c of cels) { if (!c.vivo) continue; const k = llave(Math.floor(c.x / CASILLA), Math.floor(c.z / CASILLA)); const b = grilla.get(k); if (b) b.push(c); else grilla.set(k, [c]) }
+}
+function vecinas(c: { x: number; z: number }, radio: number, cels: Cel[]): Cel[] {
+  if (grillaDe !== cels) return cels
+  const out: Cel[] = [], n = Math.ceil(radio / CASILLA), i0 = Math.floor(c.x / CASILLA), j0 = Math.floor(c.z / CASILLA)
+  for (let i = i0 - n; i <= i0 + n; i++) for (let j = j0 - n; j <= j0 + n; j++) { const b = grilla.get(llave(i, j)); if (b) for (const o of b) out.push(o) }
+  return out
+}
+let grillaNut = new Map<number, Nutriente[]>()
+function armarGrillaNut(nut: Nutriente[]) {
+  grillaNut = new Map()
+  for (const n of nut) { if (n.t >= 1e9) continue; const k = llave(Math.floor(n.x / CASILLA), Math.floor(n.z / CASILLA)); const b = grillaNut.get(k); if (b) b.push(n); else grillaNut.set(k, [n]) }
+}
+function nutCerca(c: { x: number; z: number }, radio: number): Nutriente[] {
+  const out: Nutriente[] = [], n = Math.ceil(radio / CASILLA), i0 = Math.floor(c.x / CASILLA), j0 = Math.floor(c.z / CASILLA)
+  for (let i = i0 - n; i <= i0 + n; i++) for (let j = j0 - n; j <= j0 + n; j++) { const b = grillaNut.get(llave(i, j)); if (b) for (const q of b) out.push(q) }
+  return out
+}
 export function puedeEngullir(p: Partida, a: Cel, b: Cel, cels?: Cel[]) {
-  const s = st(a)
-  const protegida = cels && b.g.adhesion >= 0.3 && cels.filter(o => o !== b && o.vivo && o.lin === b.lin && dist(o, b) < 1.3).length >= 2
-  return s.engulle && rad(a) >= rad(b) * s.ratio * (protegida ? 1.6 : 1)
+  const s = st(a); if (!s.engulle) return false
+  const ra = rad(a), rb = rad(b) * s.ratio; if (ra < rb) return false
+  if (ra >= rb * 1.6 || !cels || b.g.adhesion < 0.3) return true
+  let n = 0; for (const o of vecinas(b, 1.3, cels)) if (o !== b && o.vivo && o.lin === b.lin && dist(o, b) < 1.3 && ++n >= 2) return false
+  return true
 }
 
 // Al principio nadie tiene boca, pero las burbujas sí se fusionan: si chocas con una burbuja de otro linaje
@@ -246,7 +272,9 @@ export const lugarEstres = (p: Partida, v: Vida, c: { x: number; z: number }) =>
 const ritmoGesta = (p: Partida, v: Vida, c: Cel) => enFrio(c.z) ? 0.4 : v.fum.some(f => f.estado !== 'apagada' && dist(f, c) < 6) ? 1.6 : 1
 
 function dividir(p: Partida, v: Vida, c: Cel) {
-  if (c.gesta > 0 || v.cels.filter(o => o.vivo && o.lin === c.lin).length >= (esCuerpo(c) ? 14 : B.mundo.maxPorLinaje)) return false
+  if (c.gesta > 0) return false
+  let n = 0; for (const o of v.cels) if (o.vivo && o.lin === c.lin) n++
+  if (n >= (esCuerpo(c) ? 14 : B.mundo.maxPorLinaje)) return false
   c.gesta = B.vida.gestacion
   return true
 }
@@ -276,11 +304,12 @@ function partir(p: Partida, v: Vida, c: Cel) {
 
 // Nadie atraviesa nada: las células se empujan entre sí (la más gorda pesa más) y chocan con las rocas.
 function choques(p: Partida, v: Vida, vivas: Cel[], dt: number) {
-  const r = vivas.map(c => rad(c))
+  const r = vivas.map(c => rad(c)), idx = new Map(vivas.map((c, i) => [c, i])), maxR = Math.max(0.5, ...r)
   for (let i = 0; i < vivas.length; i++) {
     const a = vivas[i]
-    for (let j = i + 1; j < vivas.length; j++) {
-      const b = vivas[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 0.001, m = r[i] + r[j]
+    for (const b of vecinas(a, r[i] + maxR, vivas)) {
+      const j = idx.get(b)!; if (j <= i) continue
+      const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 0.001, m = r[i] + r[j]
       if (d >= m) continue
       const wa = r[i] ** 3, wb = r[j] ** 3, k = (m - d) / d, ka = k * wb / (wa + wb), kb = k * wa / (wa + wb)
       a.x -= dx * ka; a.z -= dz * ka; b.x += dx * kb; b.z += dz * kb
@@ -306,7 +335,7 @@ function decidir(p: Partida, v: Vida, c: Cel, vivas: Cel[], dt: number) {
   const M = B.mundo, g = c.g, s = st(c), r = rad(c), yo = v.yo, L = p.lin[c.lin]
   const vis = (zona(c.z) === 'oscuro' || zona(c.z) === 'barro' ? 5 + s.quimio * 0.2 + 6 * g.ocelo : s.vision) + (amb.plaga === c.lin ? 4 : 0)
   let amenaza: Cel | null = null, presa: Cel | null = null, da = vis, dp = vis, cerca = 0
-  for (const o of vivas) {
+  for (const o of vecinas(c, vis, vivas)) {
     if (o === c || !o.vivo) continue
     const d = dist(o, c)
     if (d < 2) cerca++
@@ -331,10 +360,10 @@ function decidir(p: Partida, v: Vida, c: Cel, vivas: Cel[], dt: number) {
     const sentidos = Math.max(vis, s.quimio)
     if (c.meta && (c.meta.t >= 1e9 || dist(c.meta, c) > sentidos * 1.5)) c.meta = undefined
     if (!c.meta || (cerca >= 4 && Math.random() < dt)) {
-      const opciones = v.nut.filter(n => dist(n, c) < sentidos).sort((a, b) => dist(a, c) - dist(b, c)).slice(0, cerca >= 4 ? 12 : 4)
+      const opciones = nutCerca(c, sentidos).map(n => [n, dist(n, c)] as const).filter(([n, d]) => d < sentidos && n.t < 1e9).sort((a, b) => a[1] - b[1]).slice(0, cerca >= 4 ? 12 : 4).map(x => x[0])
       c.meta = opciones[Math.floor(Math.random() * opciones.length)]
     }
-    const junto = g.adhesion >= 0.3 ? vivas.find(o => o !== c && o.lin === c.lin && dist(o, c) < 6 && dist(o, c) > 1.4) : undefined
+    let junto: Cel | undefined; if (g.adhesion >= 0.3) for (const o of vecinas(c, 6, vivas)) { if (o !== c && o.lin === c.lin) { const d = dist(o, c); if (d < 6 && d > 1.4) { junto = o; break } } }
     if (c.lin === 0 && g.adhesion >= 0.3 && dist(c, yo) > 1.5) c.dir = hacia(c, yo)
     else if (junto && Math.random() < 0.5) c.dir = hacia(c, junto)
     else if (g.clorofila > 0.3 && luzEn(c.z) < 0.5 && c.e < s.emax * 0.7) c.dir = Math.PI
@@ -445,7 +474,7 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
   }
 
   // todas las células: gastan, absorben, usan la luz; las demás deciden solas
-  const vivas = v.cels.filter(c => c.vivo)
+  const vivas = v.cels.filter(c => c.vivo); armarGrilla(vivas); armarGrillaNut(v.nut)
   for (const c of vivas) {
     if (!c.vivo) continue
     const g = c.g, s = st(c), h = c.yo ? v.yoHab : v.hab[c.lin], r = rad(c)
@@ -454,7 +483,7 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
     if (!c.yo) decidir(p, v, c, vivas, dt)
     if (c.gesta > 0) { c.e -= 0.6 * dt; c.gesta -= dt * ritmoGesta(p, v, c); if (c.gesta <= 0) { c.gesta = 0; partir(p, v, c) } }
     const alcance = (esCuerpo(c) ? r * FORMAS[formas[c.lin]!].filtra : r) + 0.35
-    for (const n of v.nut) if (n.t < 1e9 && dist(n, c) < alcance + 0.12 * ((n.m ?? 1) - 1)) {
+    for (const n of nutCerca(c, alcance + 0.5)) if (n.t < 1e9 && dist(n, c) < alcance + 0.12 * ((n.m ?? 1) - 1)) {
       n.t = 1e9; const val = (n.m ?? 1) * M.nutriente * (enFrio(n.z) ? M.frio.rico : p.acidos.some(a => dist(a, n) < a.r) ? M.acido.rico : v.fum.some(f => f.estado !== 'apagada' && dist(f, n) < M.calor.radio) ? M.calor.rico : 1) * (p.oxidado ? 1 + g.respira : 1) // con oxígeno, quien sabe usarlo saca mucho más de la misma comida
       c.e += val; h.absorbido += val; if (c.yo) { v.ruido.push('comer'); v.pulso = 0.18 }
     }
@@ -483,7 +512,7 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
   }
   v.nut = v.nut.filter(n => n.t < 1e9)
   // OJO: se toman de v.cels (no de "vivas") para no perder a las que nacieron en este cuadro
-  const vivas2 = v.cels.filter(c => c.vivo)
+  const vivas2 = v.cels.filter(c => c.vivo); armarGrilla(vivas2)
   choques(p, v, vivas2, dt)
   // el virus: entra en algunas células y se pasa por contacto. Ataca a un tipo de genes: cuanto más te pareces, más te contagia.
   if (v.virusT > 0 && (v.virusT -= dt) <= 0) {
