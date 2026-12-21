@@ -10,7 +10,7 @@ const hot = (window as any).claude?.hot
 const esc = (s: string) => s.replace(/[&<>]/g, c => `&#${c.charCodeAt(0)};`)
 let p: Partida, v: Vida, modo: 'jugar' | 'salto' | 'fin' = 'jugar', morph = 0, gAntes: Genes, gDespues: Genes
 const teclas = new Set<string>(); let comer = false, dividir = false
-let pausa = false
+let pausa = false, yoAntes: unknown = null
 const ayuda = () => $('ayuda').classList.toggle('oculta')
 addEventListener('keydown', e => {
   if (e.code === 'KeyP' || e.code === 'Escape') { pausa = !pausa; const t = $('titulo'); t.innerHTML = pausa ? 'Pausa<small>P o Esc para seguir</small>' : ''; t.style.opacity = pausa ? '1' : '0' }
@@ -64,7 +64,7 @@ function intro() {
   setTimeout(() => { addEventListener('keydown', cerrar); d.onclick = cerrar }, 1500)
 }
 function empezarVida() {
-  v = nuevaVida(p); vista.escenario(p); modo = 'jugar'; $('panel').hidden = true
+  v = nuevaVida(p); yoAntes = null; vista.escenario(p); modo = 'jugar'; $('panel').hidden = true
   guardar()
   const t = $('titulo'); t.innerHTML = `Capítulo ${p.gen}: ${esc(p.capitulo)}<small>${esc(p.reto)} · Hace ${miles(p.hace)} millones de años</small>`; t.style.opacity = '1'; setTimeout(() => t.style.opacity = '0', 4000)
 }
@@ -143,6 +143,10 @@ function iniciar(d: any) {
       actualizar(p, v, dt, { x: mx, z: mz, sprint: teclas.has('ShiftLeft') || teclas.has('ShiftRight') || raton.rapido || Math.hypot(joy.x, joy.z) > 0.95, comer, dividir })
       comer = dividir = false
       for (const s of v.ruido) sonar(s)
+      if (v.yo !== yoAntes) { // moriste y sigues en otra hermana: el capítulo NO cambia
+        if (yoAntes && !v.fin) { const t = $('titulo'); t.innerHTML = `Moriste. Sigues en otra hermana<small>Mismo capítulo (${p.gen}): tu linaje sigue vivo</small>`; t.style.opacity = '1'; setTimeout(() => t.style.opacity = '0', 3000) }
+        yoAntes = v.yo
+      }
       ambiente(Math.min(1, Math.max(0, -fondoY(v.yo.z) / 18))); musicaInicio()
       if (v.fin) mostrarSalto()
       if (++cuadro % 6 === 0) hud()
