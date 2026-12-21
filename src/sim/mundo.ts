@@ -325,7 +325,7 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
     if (!c.vivo) continue
     const g = c.g, s = stats(g), h = c.yo ? v.yoHab : v.hab[c.lin], r = radio(g, c.e)
     c.cd -= dt
-    if (c.virus && c.virus > 0) { c.virus -= dt; c.e -= 4 * dt; if (c.virus <= 0) c.virus = -1; if (c.e <= 0) ponCausa(c, 'Un virus te mató', 'virus') }
+    if (c.virus && c.virus > 0) { c.virus -= dt; c.e -= 1.8 * dt; if (c.virus <= 0) c.virus = -1; if (c.e <= 0) ponCausa(c, 'Un virus te mató', 'virus') }
     if (!c.yo) decidir(p, v, c, vivas, dt)
     if (c.gesta > 0) { c.e -= 0.6 * dt; c.gesta -= dt * ritmoGesta(p, v, c); if (c.gesta <= 0) { c.gesta = 0; partir(p, v, c) } }
     for (const n of v.nut) if (n.t < 1e9 && dist(n, c) < r + 0.35) {
@@ -356,13 +356,13 @@ export function actualizar(p: Partida, v: Vida, dt: number, ent: { x: number; z:
   // el virus: entra en algunas células y se pasa por contacto. Ataca a un tipo de genes: cuanto más te pareces, más te contagia.
   if (v.virusT > 0 && (v.virusT -= dt) <= 0) {
     const L = Math.random() < 0.5 ? 0 : 1 + Math.floor(Math.random() * (p.lin.length - 1)), suyas = vivas2.filter(c => c.lin === L)
-    v.blanco = suyas[0]?.g ?? null; for (const c of suyas.slice(0, 3)) c.virus = 12
+    v.blanco = suyas[0]?.g ?? null; for (const c of suyas.slice(0, 2)) c.virus = 10
     if (v.blanco) narrar(p, v, 'virus')
   }
   if (v.blanco) for (const a of vivas2) if (a.virus && a.virus > 0) for (const b of vivas2) {
     if (b.virus || b === a || dist(a, b) > 1.2) continue
     const dif = (Object.keys(b.g) as (keyof Genes)[]).reduce((s, k) => s + Math.abs(b.g[k] - v.blanco![k]), 0)
-    if (Math.random() < dt * 1.5 * Math.exp(-dif / 0.25)) { b.virus = 12; if (b.yo) aviso(v, 'Te contagiaste del virus') }
+    if (Math.random() < dt * 0.8 * Math.exp(-dif / 0.15)) { b.virus = 10; if (b.yo) aviso(v, 'Te contagiaste del virus') }
   }
   v.cels = vivas2
 
