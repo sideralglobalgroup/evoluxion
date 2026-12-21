@@ -2,6 +2,7 @@
 // y solo heredan las que sobreviven (selección natural) o las que tuvieron suerte (deriva).
 // También cambia el mar, nacen especies nuevas y otras se extinguen.
 import B from '../datos/balance.json'
+import { FORMAS, formaDe } from './cuerpo'
 import { azar, CUERPO, type Partida, type Vida, type Genes, type Linaje } from './mundo'
 
 export const NOMBRE: Record<keyof Genes, string> = {
@@ -152,7 +153,7 @@ export function saltar(p: Partida, v: Vida) {
     else { const s = seleccion([antesL], L.pool); if (s && Math.abs(s.d) > 0.08) notas.push(`Entre las ${L.plural} sobrevivieron más las de ${s.gen === 'tamano' && s.d < 0 ? 'cuerpos más chicos' : MAS[s.gen]}.`) }
   })
   eco.push(...notas.sort(() => Math.random() - 0.5).slice(0, 2))
-  L0.n = Math.max(2, Math.min(8, mias.length))
+  L0.n = Math.max(4, Math.min(8, mias.length))
 
   // el caos llega: desde la generación 2, a algunas de una especie les aparece por azar la membrana para tragar
   const caza = (L: Linaje) => L.pool.some(g => g.membrana >= 0.5)
@@ -210,19 +211,27 @@ export function saltar(p: Partida, v: Vida) {
     else if (Math.abs(b - a) > 0.06) cuerpo.push(k === 'tamano' ? (b > a ? 'Eres más grande.' : 'Eres más chica.') : `${b > a ? 'Más' : 'Menos'}: ${CUERPO[k]}.`)
   }
   // pasa el tiempo
-  const paso = 10 * Math.round(azar(20, 30)); p.hace -= paso
+  const paso = 10 * Math.round(p.cuerpo ? azar(35, 50) : azar(20, 30)); p.hace -= paso
 
   // ¿nació un cuerpo de muchas células?
-  const multicelular = L0.genes.adhesion >= 0.9 && mias.length >= 8 && div > 0
-  if (multicelular) temas.unshift('colonia')
-  const d = dato(p, temas)
+  // las hijas pegadas dejan de separarse; si no pasó antes, al final de la era de las células pasa igual (en alguna descendiente)
+  const multicelular = !p.cuerpo && !extinto && ((L0.genes.adhesion >= 0.5 && mias.length >= 6 && div > 0) || p.gen >= B.generaciones)
+  let forma = ''
+  if (multicelular) {
+    p.cuerpo = formaDe(L0.genes); forma = p.cuerpo
+    for (const g of L0.pool) g.adhesion = Math.max(g.adhesion, 0.6)
+    L0.genes = media(L0.pool); p.sigYo = { ...L0.pool[0] }
+    p.capitulo = 'El primer cuerpo'; temas.length = 0
+  }
+  const d = forma ? FORMAS[p.cuerpo!].dato : dato(p, temas)
   p.historia.push({ gen: p.gen, texto: [...causas, ...eco, ...mar], fin: v.fin })
   p.gen++
-  return { antes, causas, eco, mar, multicelular, extinto, paso, dato: d, cuerpo: cuerpo.length ? cuerpo : ['Naciste igual a tu madre: esta vez no cambió nada.'] }
+  return { antes, causas, eco, mar, multicelular, forma, extinto, paso, dato: d, cuerpo: cuerpo.length ? cuerpo : ['Naciste igual a tu madre: esta vez no cambió nada.'] }
 }
 
 // En qué se está convirtiendo tu linaje.
 export function especie(p: Partida) {
+  if (p.cuerpo) { const g = p.lin[0].genes, extra: [number, string][] = [[g.flagelo, 'que nada'], [g.clorofila, 'verde que come luz'], [g.coraza, 'acorazada'], [g.membrana, 'que traga'], [g.ocelo, 'con ojos']]; const e = extra.sort((a, b) => b[0] - a[0])[0]; return FORMAS[p.cuerpo].nombre + (e[0] > 0.25 ? ' ' + e[1] : '') }
   const g = p.lin[0].genes, r: [number, string][] = [
     [g.clorofila, 'célula verde que vive de la luz'], [g.membrana + g.boca, 'cazadora que traga a otras células'],
     [g.flagelo - 0.1, 'nadadora veloz'], [g.adhesion * 1.5, 'colonia de células pegadas'],

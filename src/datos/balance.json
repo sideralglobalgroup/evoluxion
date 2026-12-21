@@ -177,5 +177,6 @@
   "umbral": 0.6,
   "dano": 0.8,
   "gasto": 0.06
- }
+ },
+ "etapasCuerpo": 4
 }

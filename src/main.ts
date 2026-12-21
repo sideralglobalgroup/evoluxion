@@ -1,6 +1,7 @@
 import B from './datos/balance.json'
-import { nuevaPartida, nuevaVida, actualizar, stats, zona, ZONA, enFrio, fondoY, type Partida, type Vida, type Genes } from './sim/mundo'
+import { nuevaPartida, nuevaVida, actualizar, stats, st, fijarForma, zona, ZONA, enFrio, fondoY, type Partida, type Vida, type Genes } from './sim/mundo'
 import { saltar, especie, miles } from './sim/evolucion'
+import { FORMAS } from './sim/cuerpo'
 import { Vista } from './vista/vista3d'
 import { encender, ambiente, sonar } from './vista/sonido'
 
@@ -53,16 +54,16 @@ function empezarVida() {
   v = nuevaVida(p); vista.escenario(p); modo = 'jugar'; $('panel').hidden = true
   const t = $('titulo'); t.innerHTML = `Capítulo ${p.gen}: ${esc(p.capitulo)}<small>Hace ${miles(p.hace)} millones de años</small>`; t.style.opacity = '1'; setTimeout(() => t.style.opacity = '0', 4000)
 }
-function nuevaEspecie() { p = nuevaPartida(); empezarVida() }
+function nuevaEspecie() { p = nuevaPartida(); if (import.meta.env.DEV && location.hash) { p.cuerpo = location.hash.slice(1) as any; p.lin[0].pool.forEach(g => { g.flagelo = 0.5; g.clorofila = 0.4; g.ocelo = 0.3; g.coraza = 0.3 }) } empezarVida() } // (solo para probar: #fronda, #esfera…)
 
 function hud() {
-  const st = stats(v.yo.g)
+  const sy = st(v.yo)
   const barra = (id: string, x: number) => ($(id) as HTMLElement).style.width = Math.max(0, Math.min(100, x)) + '%'
-  barra('bEnergia', v.yo.e / st.emax * 100); barra('bVida', 100 - v.edad / B.vida.segundos * 100)
-  $('gen').textContent = `Capítulo ${p.gen} de ${B.generaciones} · hace ${miles(p.hace)} millones de años`
+  barra('bEnergia', v.yo.e / sy.emax * 100); barra('bVida', 100 - v.edad / B.vida.segundos * 100)
+  $('gen').textContent = `Capítulo ${p.gen} de ${B.generaciones + B.etapasCuerpo} · hace ${miles(p.hace)} millones de años`
   const mias = v.cels.filter(c => c.lin === 0).length
-  $('linaje').textContent = `Tu linaje: ${mias} ${mias === 1 ? 'célula' : 'células'}${v.yoHab.divisiones ? '' : ' · divídete (E) para heredar'}`
-  const caz = p.lin.filter((L, k) => !L.extinta && v.cels.some(c => c.lin === k && stats(c.g).engulle))
+  $('linaje').textContent = `Tu linaje: ${mias} ${p.cuerpo ? (mias === 1 ? 'cuerpo' : 'cuerpos') : mias === 1 ? 'célula' : 'células'}${v.yoHab.divisiones ? '' : ' · divídete (E) para heredar'}`
+  const caz = p.lin.filter((L, k) => !L.extinta && v.cels.some(c => c.lin === k && st(c).engulle))
   $('rol').textContent = caz.length ? `Ya hay cazadoras: ${caz.map(L => L.plural).join(', ')}` : 'Todo es calma: nadie se come a nadie'
   $('zona').textContent = (v.yo.z < B.mundo.zonas.orilla ? '¡EN LA ARENA!' : ZONA[zona(v.yo.z)]) + (enFrio(v.yo.z) ? ' · AGUA HELADA' : '') + (p.acidos.some(a => Math.hypot(a.x - v.yo.x, a.z - v.yo.z) < a.r) ? ' · ÁCIDO' : '') + (v.yo.virus && v.yo.virus > 0 ? ' · VIRUS' : '') + (v.dia < 0.3 ? ' · NOCHE' : '') + (p.oxidado && v.yo.z < B.mundo.zonas.barro && v.yo.g.respira < 0.5 ? ' · OXÍGENO' : '')
   $('msg').textContent = v.yo.gesta > 0 ? `Dividiéndote… ${Math.round((1 - v.yo.gesta / B.vida.gestacion) * 100)}%` : v.msgT > 0 ? v.msg : ''
@@ -84,20 +85,21 @@ function arbol() {
 
 function mostrarSalto() {
   const fin = v.fin, r = saltar(p, v)
+  fijarForma(p)
   gAntes = { ...v.yo.g }; gDespues = { ...p.sigYo! }; morph = 0
-  const ultimo = r.multicelular || r.extinto || p.gen > B.generaciones
+  const ultimo = r.extinto || p.gen > B.generaciones + B.etapasCuerpo
   modo = ultimo ? 'fin' : 'salto'
   const li = (a: string[]) => a.map(x => `<p>${esc(x)}</p>`).join('')
-  const total = 3900 - p.hace
+  const total = 3900 - p.hace, F = p.cuerpo ? FORMAS[p.cuerpo] : null
   $('panel').innerHTML = `<h2>${esc(fin)}</h2>
     <p class="tiempo">Pasan ${r.paso} millones de años. Lo que viste se repitió en miles de generaciones. Ahora: hace ${miles(p.hace)} millones de años.</p>
-    ${r.extinto ? '' : `<h3>Tu nueva célula</h3><div class="cuerpo">${li(r.cuerpo)}</div>`}
+    ${r.multicelular && F ? `<h2>Nace el primer cuerpo: ${F.nombre}</h2><div class="cuerpo"><p>${esc(F.desc)}</p><p>Nadie lo eligió: salió de lo que tu linaje ya era. Tu linaje tardó ${miles(total)} millones de años en llegar aquí; a la vida real le tomó unos 2.000 millones.</p></div>`
+      : r.extinto ? '' : `<h3>${p.cuerpo ? 'Tu nuevo cuerpo' : 'Tu nueva célula'}</h3><div class="cuerpo">${li(r.cuerpo)}</div>`}
     ${li(r.causas)}${r.eco.length ? `<h3>El resto del mar</h3>${li(r.eco)}` : ''}${r.mar.length ? `<h3>El mar cambia</h3>${li(r.mar)}` : ''}${r.dato ? `<p class="dato">Dato real: ${esc(r.dato)}</p>` : ''}
-    ${ultimo ? `<h2>${r.multicelular ? 'Nace el primer cuerpo' : r.extinto ? 'Tu linaje se extinguió' : 'Fin de esta historia'}</h2>
-      <p>${r.extinto ? 'No quedó ninguna de tus células. Les pasa a casi todas las especies: el mar sigue sin ti.' : r.multicelular ? 'Tus células ya no se separan nunca. Se reparten el trabajo y viven como una sola. Es el primer ser de muchas células: aquí termina la etapa de la célula.' : 'Tu linaje sigue siendo de células sueltas. El mar seguirá sin ti… o contigo, si lo intentas de nuevo.'}</p>
-      <p>${r.multicelular ? `Tu linaje tardó ${miles(total)} millones de años en llegar aquí. A la vida real, pasar de una célula a un cuerpo le tomó unos 2.000 millones.` : `Pasaron ${miles(total)} millones de años. A la vida real le tomó unos 2.000 millones juntar células en un cuerpo.`}</p>
+    ${ultimo ? `<h2>${r.extinto ? 'Tu linaje se extinguió' : 'Fin de esta historia'}</h2>
+      <p>${r.extinto ? 'No quedó ninguna de tus células. Les pasa a casi todas las especies: el mar sigue sin ti.' : `Pasaron ${miles(total)} millones de años desde la primera célula. Tu linaje llegó a ser esto:`}</p>
       <p class="esp">${esc(especie(p))}</p><h3>El árbol de la vida</h3>${arbol()}
-      <button id="otra">Empezar otra vez desde la célula</button>` : `<button id="seguir">Seguir con una descendiente</button>`}`
+      <button id="otra">Empezar otra vez desde la célula</button>` : `<button id="seguir">${r.multicelular ? 'Seguir como cuerpo' : 'Seguir con una descendiente'}</button>`}`
   $('panel').hidden = false
   const b = document.getElementById('seguir'); if (b) b.onclick = empezarVida
   const o = document.getElementById('otra'); if (o) o.onclick = nuevaEspecie

@@ -1,7 +1,8 @@
 // Dibujo 3D simple de la sopa primitiva. Solo lee el estado; nunca cambia las reglas.
 import * as THREE from 'three'
 import B from '../datos/balance.json'
-import { radio, stats, fondoY, parejaDe, type Partida, type Vida, type Cel } from '../sim/mundo'
+import { forma3d, nCel, tipos, type Forma } from '../sim/cuerpo'
+import { rad, st, esCuerpo, fondoY, parejaDe, type Partida, type Vida, type Cel } from '../sim/mundo'
 
 const AGUA = 0x0d4a6e, VERDE = new THREE.Color(0x3cbf4a), OSCURO = new THREE.Color(0x3a2410), VIRUS = new THREE.Color(0xb040ff)
 const lam = (c: number, o: object = {}) => new THREE.MeshLambertMaterial({ color: c, ...o })
@@ -89,6 +90,24 @@ export class Vista {
     const p = new THREE.Vector3(); return this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), p) ? p : null
   }
 
+  // Un cuerpo de muchas células, armado con las reglas de su forma. Cada célula tiene su trabajo (y su color).
+  cuerpo(c: Cel, f: Forma, color: number) {
+    const g = new THREE.Group(), n = nCel(c.g), P = forma3d(f, n), T = tipos(c.g, n)
+    const orden = P.map((q, i) => i).sort((a, b) => f === 'filamento' ? a - b : Math.hypot(P[b][0], P[b][2]) - Math.hypot(P[a][0], P[a][2]))
+    if (f === 'filamento') { orden.reverse() } // en el hilo, la cola va atrás y la cabeza adelante
+    const col: Record<string, number> = { base: color, nadar: color, verde: 0x3cbf4a, pared: 0x8a8070, boca: 0x7a1a2a, ojo: color }
+    orden.forEach((i, k) => {
+      const tipo = f === 'filamento' && k >= n - 2 && T.includes('ojo') ? 'ojo' : T[k], [x, y, z] = P[i]
+      const m = new THREE.Mesh(this.geo.esfera, this.mCuerpo(col[tipo] ?? color)); m.position.set(x, y, z); m.userData.base = [x, y, z]; m.name = 'pieza'; g.add(m)
+      if (tipo === 'nadar') { const fl = new THREE.Mesh(this.geo.flag, this.m.flag); const out = Math.atan2(x, z || -1); fl.position.set(x, y, z); fl.rotation.y = f === 'filamento' ? 0 : out + Math.PI; fl.scale.set(1.3, 1.3, 1.6 + c.g.flagelo); fl.name = 'cola'; fl.userData.base = [x, y, z]; g.add(fl) }
+      if (tipo === 'ojo') { const o = new THREE.Mesh(this.geo.ojo, this.m.ojo); o.position.set(x, y + 0.8, z + 0.3); o.scale.setScalar(1.6); g.add(o) }
+    })
+    g.userData.clave = `${f}:${n}:${T.join('')}`
+    return g
+  }
+  mats = new Map<number, THREE.MeshLambertMaterial>()
+  mCuerpo(c: number) { let m = this.mats.get(c); if (!m) { m = lam(c, { transparent: true, opacity: 0.9 }); this.mats.set(c, m) } return m }
+
   limpiar() { for (const o of [...this.mallas.values(), ...this.restos.values()]) this.esc.remove(o); this.mallas.clear(); this.restos.clear() }
 
   celda(c: Cel) {
@@ -106,14 +125,28 @@ export class Vista {
   }
 
   dibujar(p: Partida, v: Vida, primerPlano = false) {
-    const t = v.reloj, yo = v.yo, sy = stats(yo.g)
+    const t = v.reloj, yo = v.yo, sy = st(yo)
     this.capas.brillo.opacity = 0.3 * (0.7 + 0.3 * Math.sin(t * 3))
     const vivos = new Set<number>()
     for (const c of v.cels) {
       vivos.add(c.id)
       let o = this.mallas.get(c.id)
+      if (esCuerpo(c)) {
+        // los cuerpos se rearman si cambian sus genes (al transformarse entre capítulos)
+        const f = p.cuerpo as Forma, n = nCel(c.g), clave = `${f}:${n}:${tipos(c.g, n).join('')}`
+        if (!o || o.userData.clave !== clave) { if (o) this.esc.remove(o); o = this.cuerpo(c, f, p.lin[0].color); this.mallas.set(c.id, o); this.esc.add(o) }
+        o.position.set(c.x, fondoY(c.z) + 0.15, c.z); o.rotation.y = c.dir; o.scale.setScalar(0.28 * (c.yo ? 1 + v.pulso : 1) * (c.gesta > 0 ? 1 + 0.25 * (1 - c.gesta / B.vida.gestacion) : 1))
+        for (const m of o.children) { const b = m.userData.base as number[] | undefined; if (!b) continue
+          if (f === 'filamento') m.position.x = b[0] + Math.sin(t * 4 - b[2] * 0.6 + c.id) * 0.6 // el hilo ondula
+          else if (f === 'fronda') m.position.x = b[0] + Math.sin(t * 1.2 + b[1] * 0.4 + c.id) * 0.15 * b[1] // la fronda se mece
+          else if (f === 'lamina') m.position.y = b[1] + Math.sin(t * 2 + b[0] + b[2]) * 0.15
+        }
+        if (f === 'esfera') o.rotation.y = c.dir + t * 0.6
+        continue
+      }
+      if (o && o.userData.clave) { this.esc.remove(o); o = undefined }
       if (!o) { o = this.celda(c); this.mallas.set(c.id, o); this.esc.add(o) }
-      const g = c.g, r = radio(g, c.e), q = (n: string) => o!.getObjectByName(n)!, todos = (n: string, f: (m: THREE.Object3D) => void) => o!.children.forEach(m => m.name === n && f(m))
+      const g = c.g, r = rad(c), q = (n: string) => o!.getObjectByName(n)!, todos = (n: string, f: (m: THREE.Object3D) => void) => o!.children.forEach(m => m.name === n && f(m))
       o.position.set(c.x, fondoY(c.z) + 0.2 + Math.sin(t * 1.5 + c.id) * 0.05, c.z); o.rotation.y = c.dir; o.scale.setScalar(r * (c.yo ? 1 + v.pulso : 1)); if (c.gesta > 0) { const k = 1 - c.gesta / B.vida.gestacion; o.scale.set(r * (1 + 0.6 * k), r * (1 - 0.15 * k), r * (1 - 0.1 * k)) }
       const piel = q('cuerpo') as THREE.Mesh; (piel.material as THREE.MeshLambertMaterial).color.setHex(p.lin[c.lin].color).lerp(VERDE, Math.min(1, g.clorofila * 1.6)).lerp(OSCURO, Math.min(0.75, g.pigmento * 1.2))
       if (c.virus && c.virus > 0) (piel.material as THREE.MeshLambertMaterial).color.lerp(VIRUS, 0.5 + 0.3 * Math.sin(t * 8))
@@ -125,7 +158,7 @@ export class Vista {
       q('coraza').visible = g.coraza >= 0.1; q('coraza').scale.setScalar(0.97 + 0.1 * g.coraza); q('escarcha').visible = g.abrigo >= 0.1; q('escarcha').scale.setScalar(0.9 + 0.2 * g.abrigo); q('brillo').visible = g.termo >= 0.1; q('brillo').scale.setScalar(1.05 + 0.15 * g.termo)
       q('escarcha').rotation.y = t * 0.3
     }
-    for (const [id, o] of this.mallas) if (!vivos.has(id)) { this.esc.remove(o); ((o.getObjectByName('cuerpo') as THREE.Mesh).material as THREE.Material).dispose(); this.mallas.delete(id) }
+    for (const [id, o] of this.mallas) if (!vivos.has(id)) { this.esc.remove(o); const pc = o.getObjectByName('cuerpo') as THREE.Mesh | undefined; if (pc) (pc.material as THREE.Material).dispose(); this.mallas.delete(id) }
     const rv = new Set<number>()
     for (const r of v.restos) {
       rv.add(r.id)
@@ -142,10 +175,10 @@ export class Vista {
     }
     this.nutLejos.count = a; this.nutSentidos.count = b
     this.nutLejos.instanceMatrix.needsUpdate = this.nutSentidos.instanceMatrix.needsUpdate = true
-    const ry = radio(yo.g, yo.e); this.anillo.position.set(yo.x, fondoY(yo.z) - 0.3, yo.z); this.anillo.scale.setScalar(ry * 1.8 + 0.4)
+    const ry = rad(yo); this.anillo.position.set(yo.x, fondoY(yo.z) - 0.3, yo.z); this.anillo.scale.setScalar(esCuerpo(yo) ? ry * 1.15 : ry * 1.8 + 0.4)
     // una hermana que estás tocando: si te divides ahora, se mezclan
     const par = parejaDe(p, v); this.pareja.visible = !!par
-    if (par) { this.pareja.position.set(par.x, fondoY(par.z) - 0.3, par.z); this.pareja.scale.setScalar(radio(par.g, par.e) * 1.8 + 0.3) }
+    if (par) { this.pareja.position.set(par.x, fondoY(par.z) - 0.3, par.z); this.pareja.scale.setScalar(rad(par) * 1.8 + 0.3) }
     v.fum.forEach((f, i) => {
       const b = this.brasas[i], ch = this.chorros[i]; if (!b) return
       const m = b.material as THREE.MeshBasicMaterial
@@ -159,7 +192,7 @@ export class Vista {
     const fondoCol = this.claro.clone().lerp(this.oscuro, hondo); (this.esc.background as THREE.Color).copy(fondoCol); this.esc.fog!.color.copy(fondoCol)
     this.hemi.intensity = 1.8 - 1.3 * hondo
     const fog = this.esc.fog as THREE.Fog; fog.near = 17; fog.far = 24 + sy.vision * 1.2
-    const lejos = primerPlano ? 0.35 : this.zoom
+    const lejos = primerPlano ? (p.cuerpo ? 0.7 : 0.35) : this.zoom * (p.cuerpo ? 1.5 : 1)
     this.cam.position.lerp(new THREE.Vector3(yo.x, yy + 9 * lejos + 1, yo.z + 6 * lejos + 1.5), primerPlano ? 0.08 : 0.15)
     this.cam.lookAt(yo.x, yy + 0.2, yo.z)
     this.r.render(this.esc, this.cam)
